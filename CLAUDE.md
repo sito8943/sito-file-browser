@@ -1,5 +1,7 @@
 # sito-file-browser
 
+Before changing code: load skill `sito-web` (releases: `sito-release`). This file only holds what is specific to this repo; it wins over the skill.
+
 Tauri desktop file explorer (local FS, tabs, SFTP/SMB, `sfb` sidecar CLI). Rules live in `AGENTS.md`, `ARCHITECTURE_RULES.md`, `PROJECT_CONTEXT.md` (ownership map).
 
 ## Stack
@@ -36,11 +38,9 @@ Tauri desktop file explorer (local FS, tabs, SFTP/SMB, `sfb` sidecar CLI). Rules
 
 ## Conventions
 
-- Feature-sliced; managers/providers own side effects, components consume state/actions.
-- Reuse `@sito/ui`, `@sito/commands`, `@sito/feature-usage`, `@sito/file-icons`; no `link:`.
-- Declarative registries, named constants (no magic literals), CSS tokens only (new tokens in `theme.css`), i18n for all user text.
-- Frontend/backend contract via Tauri commands (see rules section 13); macOS-first, keep Windows/Linux branches explicit.
+- Declarative registries, named constants (no magic literals); new tokens in `theme.css`.
+- Frontend/backend contract via Tauri commands (see rules section 13).
 
 ## Don't read
 
-- `node_modules`, `.pnpm-store`, `dist`, `src-tauri/target`, `src-tauri/gen`, `Cargo.lock`, lockfiles, `bun.lockb`, `CHANGELOG.md`, `plans/done`
+- `CHANGELOG.md`, `plans/done` (other lockfiles/build dirs are denied in `.claude/settings.json`)
