@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./node_modules/**)",
+      "Read(./.pnpm-store/**)",
+      "Read(./dist/**)",
+      "Read(./build/**)",
+      "Read(./coverage/**)",
+      "Read(./src-tauri/target/**)",
+      "Read(./src-tauri/gen/**)",
+      "Read(./package-lock.json)",
+      "Read(./pnpm-lock.yaml)",
+      "Read(./yarn.lock)",
+      "Read(./bun.lockb)",
+      "Read(./src-tauri/Cargo.lock)",
+      "Read(./Cargo.lock)"
+    ]
+  }
+}
