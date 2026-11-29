@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.21.1]
+
+### Fixed
+
+- Pasting or typing a path that starts with `~` (e.g. `~/Documents/...`) into the breadcrumb now opens your home folder path instead of a broken `~` folder (`bfb4116`)
+
 ## [0.21.0]
 
 ### Removed

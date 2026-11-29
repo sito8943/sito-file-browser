@@ -17,6 +17,7 @@ import PathField from "./components/PathField";
 import PathSearch from "./components/PathSearch";
 import SearchFilters from "./components/SearchFilters";
 import { VIEW_OPTIONS } from "./constants";
+import { expandHome } from "./utils";
 
 import {
   faArrowLeft,
@@ -66,7 +67,8 @@ const PathBar = () => {
   // that directory's listing has loaded. Anything else — a folder, or a path that can't be
   // stat'ed — navigates as before (a bad path surfaces through the normal load-error handling).
   const commitPath = useCallback(
-    async (next: string) => {
+    async (typed: string) => {
+      const next = await expandHome(typed);
       try {
         const entry = await fs.getEntry(next);
         if (entry.metadata.isFile) {
