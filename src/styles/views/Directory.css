@@ -10,8 +10,9 @@
   /* Narrowest the Name column may get: the list icon at its current zoom/scale (same formula as
      the .list icon; --list-tile-scale lives on .list, so its min() is repeated here, where the
      inline --zoom/--tile-scale resolve). Without it the fixed-size icon overflows into Modified. */
+  --list-icon-scale: calc(var(--zoom, 1) * min(var(--tile-scale, 1), 2));
   --list-col-name-min: calc(
-    var(--size-directory-list-icon) * var(--zoom, 1) * min(var(--tile-scale, 1), 2)
+    var(--size-directory-list-icon) * var(--list-icon-scale)
   );
   /* Shared column template so the list header and its rows stay aligned. */
   --list-grid: minmax(var(--list-col-name-min), 2.2fr)
