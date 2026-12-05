@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.22.1]
+
+### Security
+
+- Updated React Router to 7.18.5, fixing prototype pollution, denial-of-service and cross-site scripting advisories (`2baa6a9`)
+- Updated the `cross-spawn` and `minimatch` build tools to patched versions (`2baa6a9`, `33dfb53`)
+- Updated the `cookie` Rust crate to a patched version (`f54dd24`)
+
 ## [0.22.0]
 
 ### Added
