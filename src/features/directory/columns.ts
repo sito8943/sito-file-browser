@@ -14,7 +14,7 @@ export const COLUMN_KEYS: SortKey[] = [
 
 // Grid track for each column, matching the original fixed --list-grid template.
 export const COLUMN_TRACK: Record<SortKey, string> = {
-  [SORT_KEY.NAME]: "minmax(0, 2.2fr)",
+  [SORT_KEY.NAME]: "minmax(var(--list-col-name-min), 2.2fr)",
   [SORT_KEY.MODIFIED]: "minmax(var(--size-list-col-date), 1.4fr)",
   [SORT_KEY.CREATED]: "minmax(var(--size-list-col-date), 1.4fr)",
   [SORT_KEY.SIZE]: "var(--size-list-col-size)",
@@ -29,6 +29,13 @@ export const normalizeColumns = (cols: string[]): SortKey[] => {
   return COLUMN_KEYS.filter((key) => wanted.has(key));
 };
 
+// Resized-column floor. Name never goes below its icon width (--list-col-name-min, see
+// Directory.css), or the fixed-size icon would overflow into the next column.
+const RESIZED_MIN: Partial<Record<SortKey, string>> = {
+  [SORT_KEY.NAME]: "max(var(--size-list-col-min), var(--list-col-name-min))",
+};
+const DEFAULT_RESIZED_MIN = "var(--size-list-col-min)";
+
 // Build the shared grid-template-columns value for the header and rows. Resized widths are stored
 // as relative weights (captured from pixel geometry), so the proportions survive window resizing.
 export const buildListGrid = (
@@ -39,6 +46,6 @@ export const buildListGrid = (
     .map((key) =>
       widths[key] === undefined
         ? COLUMN_TRACK[key]
-        : `minmax(var(--size-list-col-min), ${widths[key]}fr)`,
+        : `minmax(${RESIZED_MIN[key] ?? DEFAULT_RESIZED_MIN}, ${widths[key]}fr)`,
     )
     .join(" ");
