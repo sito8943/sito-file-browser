@@ -16,6 +16,7 @@ import { useRecentPaths } from "../../hooks/useRecentPaths";
 import {
   NO_ACTIVE_ITEM,
   PATH_DROPDOWN_GAP,
+  PATH_FIELD_ARIA,
   PATH_ITEM_KIND,
 } from "./constants";
 import type { PathInputProps } from "./types";
@@ -129,9 +130,9 @@ const PathInput = ({ path, onCommit, autoFocus, onExit }: PathInputProps) => {
         }}
         placeholder={t.pathbar.pathPlaceholder}
         className="shadow"
-        role="combobox"
+        role={PATH_FIELD_ARIA.FIELD_ROLE}
         aria-expanded={open}
-        aria-autocomplete="list"
+        aria-autocomplete={PATH_FIELD_ARIA.AUTOCOMPLETE}
       />
 
       {open &&
@@ -139,7 +140,7 @@ const PathInput = ({ path, onCommit, autoFocus, onExit }: PathInputProps) => {
         createPortal(
           <div
             className="path_recents path_suggestions shadow"
-            role="listbox"
+            role={PATH_FIELD_ARIA.LIST_ROLE}
             style={{ top: coords.top, left: coords.left, width: coords.width }}
           >
             {kind === PATH_ITEM_KIND.HISTORY && (
@@ -160,7 +161,7 @@ const PathInput = ({ path, onCommit, autoFocus, onExit }: PathInputProps) => {
               <Button
                 key={item}
                 unstyled
-                role="option"
+                role={PATH_FIELD_ARIA.ITEM_ROLE}
                 aria-selected={index === active}
                 className={classNames(
                   "path_recents_item",

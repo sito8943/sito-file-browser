@@ -9,3 +9,11 @@ export const PATH_ITEM_KIND = {
   SUGGESTION: "suggestion",
   HISTORY: "history",
 } as const;
+
+// ARIA wiring of the field + dropdown as a combobox (named so they aren't flagged as UI text).
+export const PATH_FIELD_ARIA = {
+  FIELD_ROLE: "combobox",
+  LIST_ROLE: "listbox",
+  ITEM_ROLE: "option",
+  AUTOCOMPLETE: "list",
+} as const;
