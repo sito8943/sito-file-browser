@@ -7,8 +7,16 @@
 
 /* Scrollable entry area; the status bar stays pinned below it. */
 .directory_page .directory_content {
+  /* Narrowest the Name column may get: the list icon at its current zoom/scale (same formula as
+     the .list icon; --list-tile-scale lives on .list, so its min() is repeated here, where the
+     inline --zoom/--tile-scale resolve). Without it the fixed-size icon overflows into Modified. */
+  --list-icon-scale: calc(var(--zoom, 1) * min(var(--tile-scale, 1), 2));
+  --list-col-name-min: calc(
+    var(--size-directory-list-icon) * var(--list-icon-scale)
+  );
   /* Shared column template so the list header and its rows stay aligned. */
-  --list-grid: minmax(0, 2.2fr) minmax(var(--size-list-col-date), 1.4fr)
+  --list-grid: minmax(var(--list-col-name-min), 2.2fr)
+    minmax(var(--size-list-col-date), 1.4fr)
     minmax(var(--size-list-col-date), 1.4fr) var(--size-list-col-size)
     var(--size-list-col-kind);
   flex: 1;

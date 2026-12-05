@@ -20,8 +20,11 @@ body {
   overflow: hidden;
 }
 
+/* Set both axes: with only `width`, WebKit gives horizontal scrollbars (e.g. markdown code blocks)
+   no layout height, so the bar paints below the box, over the content that follows it. */
 ::-webkit-scrollbar {
   width: var(--size-scrollbar);
+  height: var(--size-scrollbar);
 }
 
 ::-webkit-scrollbar-track {
