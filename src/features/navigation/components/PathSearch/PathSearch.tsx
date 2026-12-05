@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   faMagnifyingGlass,
@@ -14,8 +14,9 @@ import { USAGE_EVENT, useUsage } from "@/shared/usage";
 
 import "@/styles/components/PathSearch.css";
 
+import { useDropdownCoords } from "../../hooks/useDropdownCoords";
 import { RECENTS_GAP } from "./constants";
-import type { DropdownCoords, PathSearchProps } from "./types";
+import type { PathSearchProps } from "./types";
 
 // Persistent per-tab folder filter. The portaled recent-search menu stays outside the shell's
 // overflow clipping; focus remains controlled by the existing search shortcut.
@@ -27,7 +28,6 @@ const PathSearch = ({
 }: PathSearchProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
-  const [coords, setCoords] = useState<DropdownCoords | null>(null);
 
   const { recents, clearRecents } = useRecentSearches();
   const { track } = useUsage();
@@ -37,32 +37,8 @@ const PathSearch = ({
   };
   const showRecents = focused && !value && recents.length > 0;
 
-  // Measure and position the dropdown under the box when it opens (portal renders only while
-  // showRecents, so stale coords while hidden are harmless — no need to reset them). Observe
-  // resizes so the menu follows the field when neighbouring controls or window size change.
-  useLayoutEffect(() => {
-    if (!showRecents) return;
-    const el = containerRef.current;
-    if (!el) return;
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      setCoords({
-        top: rect.bottom + RECENTS_GAP,
-        left: rect.left,
-        width: rect.width,
-      });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
-    };
-  }, [showRecents]);
+  // Position the portaled dropdown under the box while it is open.
+  const coords = useDropdownCoords(containerRef, showRecents, RECENTS_GAP);
 
   // Fill the field from a recent search; keep focus so the search runs immediately.
   const selectRecent = (query: string) => {
