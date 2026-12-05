@@ -83,6 +83,9 @@ export const USAGE_EVENT = {
     UP: "nav.up",
     HOME: "nav.home",
     PATH_TYPED: "nav.path_typed",
+    PATH_SUGGESTION_PICK: "nav.path_suggestion_pick",
+    PATH_HISTORY_PICK: "nav.path_history_pick",
+    PATH_HISTORY_CLEAR: "nav.path_history_clear",
     CRUMB: "nav.crumb",
   },
   SEARCH: {

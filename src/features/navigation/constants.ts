@@ -11,3 +11,8 @@ export const VIEW_OPTIONS = [
     label: () => t.pathbar.gridView,
   },
 ] as const;
+
+// Any `scheme://` path (sftp://, smb://, tags://, recents://). Remote ones are not autocompleted
+// yet (one round trip per keystroke; see plans/PATH_AUTOCOMPLETE_REMOTE_PLAN.md) nor kept in the
+// recent-folders history, and virtual ones have no folders to list.
+export const SCHEME_PATH_RE = /^[a-z][a-z0-9+.-]*:\/\//i;

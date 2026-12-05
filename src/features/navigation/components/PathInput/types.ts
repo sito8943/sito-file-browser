@@ -1,3 +1,5 @@
+import type { PATH_ITEM_KIND } from "./constants";
+
 export type PathInputProps = {
   path: string;
   onCommit: (path: string) => void;
@@ -6,3 +8,5 @@ export type PathInputProps = {
   // Leave edit mode — called on blur, Enter, and Escape (Escape cancels without committing).
   onExit?: () => void;
 };
+
+export type PathItemKind = (typeof PATH_ITEM_KIND)[keyof typeof PATH_ITEM_KIND];
