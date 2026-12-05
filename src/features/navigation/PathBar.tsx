@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useStateContext } from "@/shared/providers/StateProvider";
 import IconButton, {
@@ -13,10 +13,11 @@ import { t } from "@/lang";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
 
 import { usePathBarShortcuts } from "./hooks/usePathBarShortcuts";
+import { recentPathsStore } from "./hooks/useRecentPaths";
 import PathField from "./components/PathField";
 import PathSearch from "./components/PathSearch";
 import SearchFilters from "./components/SearchFilters";
-import { VIEW_OPTIONS } from "./constants";
+import { SCHEME_PATH_RE, VIEW_OPTIONS } from "./constants";
 import { expandHome } from "./utils";
 
 import {
@@ -62,6 +63,12 @@ const PathBar = () => {
   }, [setSearch]);
 
   const { revealEntries } = useDirectory();
+
+  // Record every visited local folder (any tab, any way of getting there) in the session history
+  // the path field offers. Remote and virtual (`scheme://`) paths and the Volumes root are skipped.
+  useEffect(() => {
+    if (path && !SCHEME_PATH_RE.test(path)) recentPathsStore.add(path);
+  }, [path]);
 
   // Committing a FILE path in the path field navigates to its folder, then reveals the file once
   // that directory's listing has loaded. Anything else — a folder, or a path that can't be

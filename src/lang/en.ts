@@ -186,6 +186,7 @@ export const en = {
     searchPlaceholder: "Search in folder",
     recentSearches: "Recent searches",
     clearRecents: "Clear",
+    recentFolders: "Recent folders",
   },
   imagePreview: {
     compatiblePreview:

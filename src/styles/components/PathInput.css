@@ -1,0 +1,16 @@
+/* Path field dropdown (folder completions / recent folders). Base look comes from .path_recents*
+   in PathSearch.css; this adds the keyboard-highlighted row and long-path truncation. */
+.path_suggestions .path_recents_item.active {
+  background-color: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+
+.path_suggestions .path_recents_item > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  /* Keep the end of the path (the folder name) visible; the start is the shared prefix. */
+  direction: rtl;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
