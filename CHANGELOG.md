@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.22.0]
+
+### Added
+
+- Path field: while typing a local path, matching subfolders are suggested below it. Use ↑/↓ to pick one, Tab to complete it (the next Tab lists its subfolders), Enter to go there and Esc to cancel (`9e14f75`)
+- Path field: opening it without typing shows the folders you visited in this session, from every tab, with a button to clear the list (`9e14f75`)
+
 ## [0.21.2]
 
 ### Fixed
