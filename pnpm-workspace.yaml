@@ -6,3 +6,8 @@ minimumReleaseAgeExclude:
   - "@sito/file-icons@0.1.0"
   - "@sito/commands@0.1.0-alpha.1"
   - "@sito/feature-usage@0.1.0-alpha.4"
+
+# Security pin (Dependabot: minimatch < 11.0.8). Mirrors `pnpm.overrides` in package.json, which is
+# where the CI's pnpm 9 reads it; keep both identical or the frozen-lockfile install fails.
+overrides:
+  "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
