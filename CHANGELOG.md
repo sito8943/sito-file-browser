@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.21.2]
+
+### Fixed
+
+- List view: in a narrow window or a shrunk Name column, the file icon no longer spills over the Date Modified column; the Name column now stops at the icon's width (`3b986d9`)
+- Markdown preview: the horizontal scrollbar of a wide code block no longer covers the text below the block (`d824b6b`)
+- Search: deleting, renaming or moving a file from the search results now updates the results instead of leaving the old entry listed (`d9a9f95`)
+
 ## [0.21.1]
 
 ### Fixed
