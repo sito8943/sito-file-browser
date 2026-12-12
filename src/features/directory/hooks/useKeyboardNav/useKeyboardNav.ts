@@ -20,6 +20,8 @@ export const useKeyboardNav = ({
   setSelectedIDs,
   onOpen,
   onTypeaheadChange,
+  onColumnForward,
+  onColumnBack,
 }: UseKeyboardNavArgs) => {
   // Type-to-find buffer/timer; this hook only maps its queries onto the entry selection.
   const {
@@ -195,11 +197,13 @@ export const useKeyboardNav = ({
           break;
         case KEY.ARROW_RIGHT:
           e.preventDefault();
-          step(1);
+          if (view === VIEW_MODE.COLUMN) onColumnForward?.();
+          else step(1);
           break;
         case KEY.ARROW_LEFT:
           e.preventDefault();
-          step(-1);
+          if (view === VIEW_MODE.COLUMN) onColumnBack?.();
+          else step(-1);
           break;
         case KEY.ARROW_DOWN:
           e.preventDefault();
@@ -229,6 +233,8 @@ export const useKeyboardNav = ({
     enabled,
     setSelectedIDs,
     onOpen,
+    onColumnForward,
+    onColumnBack,
     pushTypeahead,
     popTypeahead,
     clearTypeahead,

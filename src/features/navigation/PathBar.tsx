@@ -5,7 +5,7 @@ import IconButton, {
   ICON_BUTTON_SIZE,
   ICON_BUTTON_VARIANT,
 } from "@/shared/components/elements/IconButton";
-import { VIEW_MODE, RECENTS, type ViewMode } from "@/shared/constants";
+import { RECENTS, type ViewMode } from "@/shared/constants";
 import { useKeymap, formatBinding, KEYMAP_ACTION } from "@/shared/keymap";
 import { classNames, isTagsPath, tagFromPath, dirname } from "@/shared/utils";
 import { useDirectory } from "@/features/directory";
@@ -17,7 +17,7 @@ import { recentPathsStore } from "./hooks/useRecentPaths";
 import PathField from "./components/PathField";
 import PathSearch from "./components/PathSearch";
 import SearchFilters from "./components/SearchFilters";
-import { SCHEME_PATH_RE, VIEW_OPTIONS } from "./constants";
+import { SCHEME_PATH_RE, VIEW_OPTIONS, VIEW_USAGE_EVENT } from "./constants";
 import { expandHome } from "./utils";
 
 import {
@@ -110,13 +110,14 @@ const PathBar = () => {
   // calls setView directly and is not a use of the feature. Re-pressing the active one is no change.
   const chooseView = (next: ViewMode) => {
     if (next === view) return;
-    track(
-      next === VIEW_MODE.GRID ? USAGE_EVENT.VIEW.GRID : USAGE_EVENT.VIEW.LIST,
-    );
+    track(VIEW_USAGE_EVENT[next]);
     setView(next);
   };
-  const switchView = () =>
-    chooseView(view === VIEW_MODE.GRID ? VIEW_MODE.LIST : VIEW_MODE.GRID);
+  // The hotkey cycles through the views in toolbar order.
+  const switchView = () => {
+    const index = VIEW_OPTIONS.findIndex((option) => option.value === view);
+    chooseView(VIEW_OPTIONS[(index + 1) % VIEW_OPTIONS.length].value);
+  };
 
   const { keymap } = useKeymap();
   usePathBarShortcuts({

@@ -95,3 +95,7 @@ export const isPreviewable = (
   extensions: FileTypeExtensions,
   ext: string,
 ): boolean => isCategory(extensions, ext, ...PREVIEWABLE_CATEGORIES);
+
+// Column view: a folder read shorter than this swaps the active column's content in place; only
+// slower reads (big folders, SFTP) show the spinner. Avoids a spinner flash on every step.
+export const COLUMN_LOADER_DELAY_MS = 150;

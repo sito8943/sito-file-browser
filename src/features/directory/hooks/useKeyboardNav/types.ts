@@ -13,4 +13,8 @@ export type UseKeyboardNavArgs = {
   setSelectedIDs: Dispatch<SetStateAction<string[]>>;
   onOpen: (entry: DirEntry) => void;
   onTypeaheadChange: (query: string) => void;
+  // Column view only: Right enters the selected folder's column, Left steps back to the parent
+  // column. Elsewhere Left/Right move the cursor.
+  onColumnForward?: () => void;
+  onColumnBack?: () => void;
 };

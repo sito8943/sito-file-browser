@@ -12,7 +12,7 @@ Sito File Browser is a Tauri desktop file explorer with:
 
 - local filesystem browsing and operations;
 - tabs with per-tab navigation history, search, scroll position, and panel state;
-- grid/list views, previews, Properties, Finder tags, context menus, and keyboard navigation;
+- grid/list/column views, previews, Properties, Finder tags, context menus, and keyboard navigation;
 - removable-volume handling and macOS Full Disk Access recovery;
 - SFTP browsing and native macOS SMB mounts;
 - persistent settings, sidebar groups, folder view preferences, and keybindings;
@@ -156,7 +156,7 @@ already started.
 
 `src/features/directory` owns:
 
-- list/grid entries, selection, marquee selection, keyboard/typeahead navigation;
+- list/grid/column entries (column view: `components/ColumnBrowser` + `hooks/useColumnView`), selection, marquee selection, keyboard/typeahead navigation;
 - copy, cut, paste, move, rename, trash, permanent delete, new folder, archive operations;
 - context menus and quick actions;
 - previews for image, audio, video, PDF, and Markdown;
@@ -231,7 +231,8 @@ Settings are persisted by Rust in `settings.toml`. A settings change normally cr
 
 Do not change only the visible control or only the Rust default.
 
-Per-folder columns, view, sort, and zoom (one value per view: grid and list are independent) are
+Per-folder columns, view, sort, and zoom (one value per view: grid and list are independent;
+column view reuses the list zoom) are
 stored separately through `src-tauri/src/functions/folder_columns.rs`.
 
 The Storage section also hosts the cleanup watch list, which is **not** part of that contract: the

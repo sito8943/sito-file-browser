@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type UIEvent,
 } from "react";
 
 import { useStateContext } from "@/shared/providers/StateProvider";
@@ -38,12 +39,18 @@ import { useZoomShortcuts } from "./hooks/useZoomShortcuts";
 import { useZoomWheel } from "./hooks/useZoomWheel";
 import { useContextMenu } from "./hooks/useContextMenu";
 import { useWritability } from "./hooks/useWritability";
+import { useColumnView } from "./hooks/useColumnView";
 import { useDirectory } from "./providers/DirectoryProvider";
 
 import ConfirmationDialog from "@/shared/components/patterns/ConfirmationDialog";
 import Switcher from "@/shared/components/elements/Switcher";
 import ListHeader from "./components/ListHeader";
 import EntriesView from "./components/EntriesView";
+import ColumnBrowser, {
+  COLUMN_SIDE_SELECTOR,
+  supportsColumns,
+  type ColumnTarget,
+} from "./components/ColumnBrowser";
 import AccessDeniedNotice from "./components/AccessDeniedNotice";
 import RemoteErrorNotice from "./components/RemoteErrorNotice";
 import StalledNotice from "./components/StalledNotice";
@@ -69,6 +76,7 @@ const Directory = () => {
     loadError,
     loadingDir,
     contentPath,
+    dirContent,
     stalled,
     zoom,
     gridIconSize,
@@ -81,6 +89,7 @@ const Directory = () => {
     scrollRestoreKey,
     scrollPosition,
     reportScrollPosition,
+    showHidden,
   } = useStateContext();
 
   const [typeaheadQuery, setTypeaheadQuery] = useState("");
@@ -109,6 +118,7 @@ const Directory = () => {
     searching,
     revealID,
     clearRevealID,
+    revealEntries,
     openFile,
   } = useDirectory();
 
@@ -230,6 +240,67 @@ const Directory = () => {
   // Browsing the system Trash (~/.Trash): entries offer Restore instead of Move-to-Trash.
   const inTrash = path.endsWith(`/${TRASH_DIR_NAME}`);
 
+  // Column view applies to real folders outside a search; elsewhere (Volumes, Recents, Tags,
+  // search results) the listing falls back to list rows. The active column is always list rows.
+  const columnMode =
+    view === VIEW_MODE.COLUMN && supportsColumns(path) && !searchActive;
+  const entriesView = view === VIEW_MODE.COLUMN ? VIEW_MODE.LIST : view;
+
+  // The listing on screen belongs to the current path (not the previous tab/folder still mounted
+  // while the new one loads). Scroll restore and scroll reporting wait for this.
+  const contentCurrent = contentPath === path;
+
+  // One selected folder opens a trailing column with its contents (Finder-style). Only once the
+  // listing is current: the previous folder's selection must not open a column for the new one.
+  const trailingDir = useMemo(() => {
+    if (!columnMode || !contentCurrent || selectedIDs.length !== 1) return null;
+    const entry = sorted.find((item) => item.path === selectedIDs[0]);
+    return entry?.metadata.isDir ? entry.path : null;
+  }, [columnMode, contentCurrent, selectedIDs, sorted]);
+
+  const columns = useColumnView({
+    fs,
+    path,
+    columnView: view === VIEW_MODE.COLUMN,
+    enabled: columnMode,
+    trailingDir,
+    contentPath,
+    content: dirContent,
+    showHidden,
+    sort,
+  });
+
+  // A click in a side column makes its folder the active one, selecting the clicked entry (which
+  // in turn opens that entry's trailing column when it's a folder).
+  const { expectTrailing } = columns;
+  const handleColumnPick = useCallback(
+    (dir: string, target: ColumnTarget | null) => {
+      expectTrailing(dir, target?.isDir ? target.path : null);
+      if (target) revealEntries(dir, [target.path]);
+      else setPath(dir);
+    },
+    [expectTrailing, revealEntries, setPath],
+  );
+
+  // Right arrow: step into the trailing column, selecting its first entry like Finder does.
+  const handleColumnForward = useCallback(() => {
+    if (!columns.trailing) return;
+    track(USAGE_EVENT.VIEW.COLUMN_NAVIGATE);
+    const first = columns.trailing.entries?.[0];
+    handleColumnPick(
+      columns.trailing.dir,
+      first ? { path: first.path, isDir: first.metadata.isDir } : null,
+    );
+  }, [columns.trailing, handleColumnPick, track]);
+
+  // Left arrow: step back to the parent column, keeping the folder we left selected.
+  const handleColumnBack = useCallback(() => {
+    const parent = columns.ancestors[columns.ancestors.length - 1];
+    if (!parent) return;
+    track(USAGE_EVENT.VIEW.COLUMN_NAVIGATE);
+    handleColumnPick(parent.dir, { path, isDir: true });
+  }, [columns.ancestors, handleColumnPick, path, track]);
+
   const handleKeyboardOpen = useCallback(
     (entry: DirEntry) =>
       entry.metadata.isDir ? setPath(entry.path) : openFile(entry),
@@ -287,7 +358,7 @@ const Directory = () => {
 
   useKeyboardNav({
     items: sorted,
-    view,
+    view: columnMode ? VIEW_MODE.COLUMN : entriesView,
     // Stand down while an overlay owns the keyboard: a modal dialog, or the context menu (whose
     // own arrow keys roam its items — see ContextMenu). Otherwise the raw arrow listener would
     // move the directory selection behind the menu at the same time.
@@ -297,6 +368,8 @@ const Directory = () => {
     setSelectedIDs,
     onOpen: handleKeyboardOpen,
     onTypeaheadChange: setTypeaheadQuery,
+    onColumnForward: handleColumnForward,
+    onColumnBack: handleColumnBack,
   });
 
   useClipboardShortcuts({
@@ -322,11 +395,17 @@ const Directory = () => {
     onProperties: handleProperties,
   });
 
-  useZoomShortcuts(!preview.visible && !properties.visible);
+  // Column view rows have a fixed size, so zooming there would only change the (invisible) list
+  // zoom saved for the folder.
+  useZoomShortcuts(!preview.visible && !properties.visible && !columnMode);
 
   useZoomWheel(directoryRef, {
     enabled:
-      !preview.visible && !properties.visible && !anyModalOpen && !menu.visible,
+      !preview.visible &&
+      !properties.visible &&
+      !anyModalOpen &&
+      !menu.visible &&
+      !columnMode,
   });
 
   // The empty floor of the entries area represents the directory currently being viewed.
@@ -334,6 +413,12 @@ const Directory = () => {
   const handleEmptyContextMenu = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
     if (!target.closest(".directory_content")) return;
+    // Side columns only navigate; they have no menu of their own (and must not get the active
+    // folder's menu either).
+    if (target.closest(COLUMN_SIDE_SELECTOR)) {
+      e.preventDefault();
+      return;
+    }
     if (target.closest(".list_header")) return;
     if (target.closest(".dir_entry_item")) return;
     e.preventDefault();
@@ -349,19 +434,122 @@ const Directory = () => {
   // Show a spinner instead of the listing while a navigation loads the new folder (matters for
   // slow SFTP), or while a search hasn't returned its first result yet. Both hide the (stale or
   // empty) directory content underneath rather than flashing it.
-  // The listing on screen belongs to the current path (not the previous tab/folder still mounted
-  // while the new one loads). Scroll restore and scroll reporting wait for this.
-  const contentCurrent = contentPath === path;
-
   const showLoader =
     !accessDenied &&
     !showStalled &&
     (loadingDir || (searching && sorted.length === 0));
 
+  // Elsewhere the previous folder's listing stays up until the new one arrives (the spinner only
+  // shows for slow reads). In column view that previous folder is already drawn as the column to
+  // the left, so leaving it in the active column too would duplicate it for a moment: blank it.
+  const hideListing = showLoader || (columnMode && !contentCurrent);
+
   // A failed remote load shows a persistent notice instead of a deceptively empty listing. The
   // loader wins while a retry is in flight.
   const showLoadError =
     !accessDenied && !showStalled && !showLoader && !!loadError;
+
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    // Stale content (previous folder/tab still mounted while the new one loads) must not
+    // report: the browser clamps scrollTop to it and would overwrite the saved position.
+    if (!searchActive && !showLoader && contentCurrent)
+      reportScrollPosition(event.currentTarget.scrollTop);
+  };
+
+  // The folder listing with its notices; in column view it becomes the active column.
+  const listing = (
+    <>
+      {accessDenied && <AccessDeniedNotice />}
+
+      {showLoadError && (
+        <RemoteErrorNotice
+          error={loadError!}
+          retry={() => {
+            track(USAGE_EVENT.APP.NOTICE_REMOTE_RETRY);
+            refreshDir();
+          }}
+        />
+      )}
+
+      {showStalled && (
+        <StalledNotice
+          onLeave={() => {
+            track(USAGE_EVENT.APP.NOTICE_STALLED_LEAVE);
+            setPath("");
+          }}
+        />
+      )}
+
+      {!accessDenied && !showStalled && isNtfsReadOnly && (
+        <NtfsNotice recheck={recheckWritability} />
+      )}
+
+      {!accessDenied &&
+        !searchActive &&
+        !showLoader &&
+        !showStalled &&
+        entriesView === VIEW_MODE.LIST &&
+        !columnMode &&
+        sorted.length > 0 && (
+          <ListHeader
+            key="list-header"
+            sort={sort}
+            onSort={handleSort}
+            visibleColumns={visibleColumns}
+            onToggleColumn={toggleColumn}
+            onColumnWidthsChange={handleColumnWidthsChange}
+          />
+        )}
+
+      {/* Loading a folder, or searching with nothing to show yet: a spinner stands in for the
+          (hidden) directory content. */}
+      {showLoader && (
+        <div className="search_loading">
+          <Spinner />
+        </div>
+      )}
+
+      {!accessDenied && !hideListing && !showLoadError && !showStalled && (
+        <EntriesView
+          key={searchActive ? "search" : path}
+          entries={sorted}
+          view={entriesView}
+          showFolderThumbnails={
+            view === VIEW_MODE.GRID && zoom >= FOLDER_THUMBNAIL_MIN_ZOOM
+          }
+          selectedIDs={selectedIDs}
+          cutPaths={cutPaths}
+          renamingID={renamingID}
+          contextMenuRef={menu.ref}
+          onSelect={handleSelect}
+          onOpenFile={openFile}
+          onRename={fileOps.rename}
+          onCancelRename={handleCancelRename}
+          menu={{
+            setVisible: menu.setVisible,
+            setId: menu.setElementID,
+            setType: menu.setElementType,
+          }}
+          bindDrag={bindDrag}
+          metadataTooltipDisabled={metadataTooltipDisabled}
+          typeaheadQuery={typeaheadQuery}
+          scrollRestoreKey={scrollRestoreKey}
+          scrollRestoreReady={contentCurrent}
+          scrollPosition={searchActive ? 0 : scrollPosition}
+          revealID={revealID}
+          clearRevealID={clearRevealID}
+        />
+      )}
+
+      {!accessDenied &&
+        !showLoader &&
+        searchActive &&
+        !searching &&
+        sorted.length === 0 && (
+          <p className="no_results">{t.directory.noResults(search)}</p>
+        )}
+    </>
+  );
 
   return (
     <div
@@ -390,6 +578,7 @@ const Directory = () => {
       <div
         className={classNames(
           "directory_content",
+          columnMode && "columns",
           ...hiddenColumns.map((key) => `hide_col_${key}`),
         )}
         style={
@@ -399,101 +588,24 @@ const Directory = () => {
             "--tile-scale": gridIconSize,
           } as CSSProperties
         }
-        onScroll={(event) => {
-          // Stale content (previous folder/tab still mounted while the new one loads) must not
-          // report: the browser clamps scrollTop to it and would overwrite the saved position.
-          if (!searchActive && !showLoader && contentCurrent)
-            reportScrollPosition(event.currentTarget.scrollTop);
-        }}
+        // In column view the active column scrolls instead (see ColumnBrowser).
+        onScroll={columnMode ? undefined : handleScroll}
       >
-        {accessDenied && <AccessDeniedNotice />}
-
-        {showLoadError && (
-          <RemoteErrorNotice
-            error={loadError!}
-            retry={() => {
-              track(USAGE_EVENT.APP.NOTICE_REMOTE_RETRY);
-              refreshDir();
-            }}
-          />
-        )}
-
-        {showStalled && (
-          <StalledNotice
-            onLeave={() => {
-              track(USAGE_EVENT.APP.NOTICE_STALLED_LEAVE);
-              setPath("");
-            }}
-          />
-        )}
-
-        {!accessDenied && !showStalled && isNtfsReadOnly && (
-          <NtfsNotice recheck={recheckWritability} />
-        )}
-
-        {!accessDenied &&
-          !searchActive &&
-          !showLoader &&
-          !showStalled &&
-          view === VIEW_MODE.LIST &&
-          sorted.length > 0 && (
-            <ListHeader
-              key="list-header"
-              sort={sort}
-              onSort={handleSort}
-              visibleColumns={visibleColumns}
-              onToggleColumn={toggleColumn}
-              onColumnWidthsChange={handleColumnWidthsChange}
-            />
-          )}
-
-        {/* Loading a folder, or searching with nothing to show yet: a spinner stands in for the
-            (hidden) directory content. */}
-        {showLoader && (
-          <div className="search_loading">
-            <Spinner />
-          </div>
-        )}
-
-        {!accessDenied && !showLoader && !showLoadError && !showStalled && (
-          <EntriesView
-            key={searchActive ? "search" : path}
-            entries={sorted}
-            view={view}
-            showFolderThumbnails={
-              view === VIEW_MODE.GRID && zoom >= FOLDER_THUMBNAIL_MIN_ZOOM
-            }
-            selectedIDs={selectedIDs}
-            cutPaths={cutPaths}
-            renamingID={renamingID}
-            contextMenuRef={menu.ref}
-            onSelect={handleSelect}
+        {columnMode ? (
+          <ColumnBrowser
+            path={path}
+            ancestors={columns.ancestors}
+            trailing={columns.trailing}
+            activePlaceholder={columns.activePlaceholder}
+            onPick={handleColumnPick}
             onOpenFile={openFile}
-            onRename={fileOps.rename}
-            onCancelRename={handleCancelRename}
-            menu={{
-              setVisible: menu.setVisible,
-              setId: menu.setElementID,
-              setType: menu.setElementType,
-            }}
-            bindDrag={bindDrag}
-            metadataTooltipDisabled={metadataTooltipDisabled}
-            typeaheadQuery={typeaheadQuery}
-            scrollRestoreKey={scrollRestoreKey}
-            scrollRestoreReady={contentCurrent}
-            scrollPosition={searchActive ? 0 : scrollPosition}
-            revealID={revealID}
-            clearRevealID={clearRevealID}
-          />
+            onActiveScroll={handleScroll}
+          >
+            {listing}
+          </ColumnBrowser>
+        ) : (
+          listing
         )}
-
-        {!accessDenied &&
-          !showLoader &&
-          searchActive &&
-          !searching &&
-          sorted.length === 0 && (
-            <p className="no_results">{t.directory.noResults(search)}</p>
-          )}
       </div>
 
       <StatusBar
