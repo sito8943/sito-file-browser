@@ -76,8 +76,8 @@
 
 /* The folder this column leads to (the next column): Finder's grey "path" highlight. */
 .column_browser .column_row.open {
-  background-color: var(--color-selection-background);
-  border-color: var(--color-selection-border);
+  background-color: var(--color-column-open);
+  border-color: var(--color-column-open-border);
 }
 
 .column_browser .column_row .icon {
@@ -96,6 +96,13 @@
 
 .column_browser .column_row .icon.is_dir svg {
   color: var(--color-accent);
+}
+
+/* Finder icon (native mac style): fills the fixed icon box. */
+.column_browser .column_row .icon > img.system_icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .column_browser .column_row_name {

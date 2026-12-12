@@ -1,0 +1,1 @@
+export { useReduceTransparency } from "./useReduceTransparency";

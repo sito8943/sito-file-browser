@@ -102,7 +102,7 @@ xattr = "1"
 plist = "1"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSArray"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSPasteboard", "NSPasteboardItem", "NSWorkspace", "NSImage"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSPasteboard", "NSPasteboardItem", "NSWorkspace", "NSImage", "NSWindow"] }
 
 # OS credential store on Windows/Linux for the remote-control secrets (device private key, sito-auth
 # refresh token). SFTP secrets stay macOS-only (filesystem/sftp.rs is still cfg-gated); remote

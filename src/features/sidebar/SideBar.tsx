@@ -485,7 +485,9 @@ const SideBar = ({ collapsed, onToggle }: SideBarProps) => {
       // Drives the alpha of --color-background-sidebar (see theme.css); set by the user in Settings.
       style={{ "--sidebar-opacity": sidebarOpacity } as CSSProperties}
     >
-      <div className="sidebar_header">
+      {/* Empty header space drags the window (the traffic lights sit above it under the mac
+          style's overlay title bar). */}
+      <div className="sidebar_header" data-tauri-drag-region>
         <IconButton
           icon={faBars}
           variant={ICON_BUTTON_VARIANT.BOXED}

@@ -118,11 +118,14 @@ const TabBar = () => {
   };
 
   return (
+    // Empty tab-bar space drags the window: under the mac style's overlay title bar the tab bar IS
+    // the title-bar row (Finder-style). Only the bare bar/strip drag — tabs and buttons don't.
     <div
       className={classNames("TabBar", snapping && "snapping")}
       role="tablist"
+      data-tauri-drag-region
     >
-      <div className="tab_strip" ref={stripRef}>
+      <div className="tab_strip" ref={stripRef} data-tauri-drag-region>
         {tabs.map((tab, index) => (
           <TabItem
             key={tab.id}

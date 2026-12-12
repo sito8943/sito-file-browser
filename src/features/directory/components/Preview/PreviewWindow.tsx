@@ -20,10 +20,18 @@ import ToastStack from "@/shared/components/patterns/ToastStack";
 import { useToasts } from "@/app/hooks/useToasts";
 import { useTheme } from "@/app/hooks/useTheme";
 import { useAccent } from "@/app/hooks/useAccent";
+import { useUiStyle } from "@/app/hooks/useUiStyle";
+import { useWindowActive } from "@/app/hooks/useWindowActive";
+import { useReduceTransparency } from "@/app/hooks/useReduceTransparency";
 import { useFileTypes } from "@/app/hooks/useFileTypes";
 import { FileSystemManager } from "@/shared/managers/FileSystemManager";
 import { getSettings } from "@/shared/services/api";
-import { DEFAULT_SETTINGS, type Theme, type Accent } from "@/shared/constants";
+import {
+  DEFAULT_SETTINGS,
+  type Theme,
+  type Accent,
+  type UiStyle,
+} from "@/shared/constants";
 import { basename, dirname, extension } from "@/shared/utils";
 import { notify, TOAST_TYPE } from "@/shared/toast";
 import { t } from "@/lang";
@@ -108,6 +116,9 @@ const PreviewWindow = ({ target }: { target: string }) => {
   }, []);
   useTheme(settings.theme as Theme);
   useAccent(settings.accentColor as Accent);
+  useUiStyle(settings.uiStyle as UiStyle);
+  useWindowActive();
+  useReduceTransparency();
   useFileTypes(settings.fileTypeExtensions);
   useEffect(() => {
     const root = document.documentElement.style;

@@ -1,3 +1,11 @@
 .Icon {
   display: inline-block;
 }
+
+/* SF Symbol (native macOS style — see Icon.tsx): FA's .svg-inline--fa sizing on an empty svg,
+   painted in the text colour through the symbol PNG used as a mask. */
+.Icon.sf_symbol {
+  background-color: currentColor;
+  -webkit-mask: var(--sf-symbol) center / contain no-repeat;
+  mask: var(--sf-symbol) center / contain no-repeat;
+}

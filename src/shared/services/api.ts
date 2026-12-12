@@ -26,8 +26,11 @@ export type AppSettings = {
   showHidden: boolean;
   // Colour theme: "system" (follow OS) | "light" | "dark" (see THEME).
   theme: string;
-  // Accent hue driving selection/focus/links: "blue" | "navy" | "red" | "teal" | "gold" (see ACCENT).
+  // Accent hue driving selection/focus/links: "system" (macOS) | "blue" | "navy" | "red" | "teal" |
+  // "gold" (see ACCENT).
   accentColor: string;
+  // Interface style: "sito" (app look) | "native" (follow the OS design; macOS only) (see UI_STYLE).
+  uiStyle: string;
   defaultZoom: number;
   // Grid tile/icon size multiplier (1 = default tile), independent of the per-folder zoom.
   gridIconSize: number;
@@ -91,6 +94,11 @@ export type AppSettings = {
   showFolderSizes: boolean;
   // Show "used / total" text under each volume's usage bar in the sidebar. Off by default.
   showVolumeSize: boolean;
+  // Customizable toolbar (PathBar): which optional item groups are shown. All on by default.
+  showToolbarNavigation: boolean;
+  showToolbarHome: boolean;
+  showToolbarViews: boolean;
+  showToolbarInfo: boolean;
   // Glob patterns (matched against an entry's file name) excluded from recursive folder-size
   // calculation, e.g. ".DS_Store", "*.tmp", "node_modules". Applied live on save.
   sizeIgnores: string[];
@@ -681,6 +689,29 @@ export const clearRecentFolders = async (): Promise<void> =>
 // assigns a unique label and clones the main window's chrome.
 export const openNewWindow = async (): Promise<void> =>
   await invoke("open_new_window");
+
+// Render (or reuse) a macOS system icon — `symbol:<sf-name>`, `type:<ext-or-uti>` or
+// `path:<absolute>` (see SYSTEM_ICON_KEY) — at `size` px and return the cached PNG's path. Rejects
+// off macOS or for an unknown symbol; callers keep their Font Awesome fallback.
+export const getSystemIcon = async (
+  key: string,
+  size: number,
+): Promise<string> => await invoke("get_system_icon", { key, size });
+
+// Switch the calling window's native macOS chrome for the native interface style: overlay title
+// bar (tabs take its place), hidden title, Sidebar vibrancy. `false` restores the standard bar. No-op
+// off macOS (see window.rs set_native_chrome).
+export const setNativeChrome = async (enabled: boolean): Promise<void> =>
+  await invoke("set_native_chrome", { enabled });
+
+// The macOS sidebar size (System Settings › Appearance › Sidebar icon size) as one of
+// SIDEBAR_SIZE; always "medium" off macOS (see functions/system.rs get_sidebar_size).
+export const getSidebarSize = async (): Promise<string> =>
+  await invoke("get_sidebar_size");
+
+// Whether macOS Reduce transparency (Accessibility › Display) is on; false off macOS.
+export const getReduceTransparency = async (): Promise<boolean> =>
+  await invoke("get_reduce_transparency");
 
 // Open a new app window rooted at `path` (a fresh browser window that starts at the given folder,
 // e.g. one of the app's data directories from the Storage settings).

@@ -33,6 +33,11 @@
 
   --size-scrollbar: var(--space-3);
   --size-sidebar-item: 36px;
+  /* Sidebar rows: vertical padding, label and glyph size. The native style resizes all three with
+     the macOS sidebar size (data-sidebar-size, see useSidebarSize). */
+  --size-sidebar-item-padding-y: var(--space-2-5);
+  --font-size-sidebar-item: var(--font-size-base);
+  --font-size-sidebar-icon: var(--font-size-base);
   --size-control-small: var(--space-5);
   --size-control-medium: 28px;
   --size-control-large: var(--space-8);
@@ -67,12 +72,30 @@
      long menu — e.g. with the tag picker — from running off-screen). */
   --size-context-menu-max-height: calc(100vh - var(--space-8));
   --size-context-menu-item: 24px;
+  /* Native macOS (Tahoe) context menu metrics; used only under [data-style="mac"]. */
+  --size-mac-menu-item: 22px;
+  --size-mac-menu-item-padding-x: 10px;
+  --size-mac-menu-padding: 5px;
+  --size-mac-menu-separator-margin-y: 5px;
+  --size-mac-menu-separator-inset: 10px;
+  --size-mac-menu-border: 0.5px;
+  --radius-mac-menu: 10px;
+  --radius-mac-menu-item: 5px;
+  --shadow-mac-menu: 0 10px 30px rgba(0, 0, 0, 0.3);
+  /* Hairline + separator follow the theme via the (theme-aware) overlay/text tokens. */
+  --color-mac-menu-border: var(--color-overlay-active);
+  --color-mac-menu-separator: var(--color-overlay-active);
   --size-icon-small: var(--space-3);
   --size-icon-medium: var(--space-4);
   --size-preview-header: var(--space-12);
   /* macOS native window title-bar height — used for dialog/preview headers on macOS so they match
      the OS chrome (compact bar + 13px title) instead of the taller cross-platform header. */
   --size-titlebar-mac: 28px;
+  /* Top inset of the sidebar and content columns (index.css, SideBar.css). The mac style's overlay
+     title bar puts the traffic lights over the sidebar's top-left corner, so it adds the title-bar
+     height to the sidebar and pulls the tab bar up into the title-bar row (see :root[data-style]). */
+  --size-sidebar-top-inset: var(--space-4);
+  --size-content-top-inset: var(--space-4);
   --size-audio-progress: 180px;
   --size-audio-volume: 100px;
   --size-toast-max-width: 320px;
@@ -110,6 +133,8 @@
   --z-index-remote-indicator: 1400;
   /* Anonymous-usage notice: same layer as the remote notice, below dialogs and toasts. */
   --z-index-data-choices: 1400;
+  /* Interface font. Sito ships Inter; the native mac style swaps in the system font (SF Pro). */
+  --font-family-base: "Inter", sans-serif;
   --font-size-tab: 12px;
   --font-size-icon-large: 20px;
   /* Type scale (T-shirt sizes). Every CSS font-size references one of these — no literals. */
@@ -219,6 +244,40 @@
   /* Find-in-preview match highlights: all matches tinted, the active one stronger. */
   --color-find-highlight: rgba(var(--color-accent-rgb), 0.3);
   --color-find-highlight-active: rgba(var(--color-accent-rgb), 0.75);
+
+  /* Selected directory entries. Each interface style re-points these instead of overriding the
+     component rules (Directory.css): list rows (fill, frame, leading bar, text + icons, folder
+     glyph), grid tiles (fill, frame, icon, folder glyph) and the grid name label (fill + text —
+     transparent in Sito, Finder's accent pill in the mac style). */
+  --color-entry-selected-row: var(--color-selection-background);
+  --color-entry-selected-row-border: var(--color-selection-border);
+  --color-entry-selected-row-indicator: var(--color-selection-indicator);
+  --color-entry-selected-row-text: var(--color-text-primary);
+  --color-entry-selected-row-folder: var(--color-accent);
+  --color-entry-selected-tile: var(--color-selection-background);
+  --color-entry-selected-tile-border: var(--color-selection-border);
+  --color-entry-selected-tile-icon: var(--color-text-primary);
+  --color-entry-selected-tile-folder: var(--color-accent);
+  --color-entry-selected-label: transparent;
+  --color-entry-selected-label-text: var(--color-text-primary);
+  /* Directory entry text: list name, list metadata (dates, size, kind), grid label, and the colour
+     all of them take on hover. The mac style lifts names to the label colour, as in Finder. */
+  --color-entry-name: var(--color-text-secondary);
+  --color-entry-detail: var(--color-text-tertiary);
+  --color-entry-label: var(--color-text-subtle);
+  --color-entry-hover-text: var(--color-text-secondary);
+  /* Toolbars (PathBar, QuickBar): the bar's own fill and, in the mac style, the surface, hairline
+     edge and hover of each control on it (Finder draws no bar, only its controls). */
+  --color-toolbar-background: var(--color-overlay-soft);
+  --color-toolbar-control: transparent;
+  --color-toolbar-control-border: transparent;
+  --color-toolbar-control-hover: var(--color-overlay-hover);
+  --size-toolbar-control-border: 0.5px;
+  /* Every second list row (EntriesView); the mac style stripes rows like AppKit tables. */
+  --color-entry-row-alternate: transparent;
+  /* Column view: the folder a side column leads to (Finder's path highlight, ColumnBrowser.css). */
+  --color-column-open: var(--color-selection-background);
+  --color-column-open-border: var(--color-selection-border);
 
   --color-danger: #ff453a;
   --color-danger-hover: color-mix(in srgb, var(--color-danger), white 12%);
@@ -418,4 +477,257 @@
 }
 :root[data-accent="gold"] {
   --color-accent-rgb: 201, 144, 43;
+}
+
+/* System accent (macOS, data-accent="system" — see useAccent). WebKit's live control-accent keyword
+   replaces the RGB triple, so every token composed from --color-accent-rgb is re-composed from
+   --color-accent with color-mix (same alphas as :root). Guarded: an engine without the keyword keeps
+   the default blue. */
+@supports (color: -apple-system-control-accent) {
+  :root[data-accent="system"] {
+    --color-accent: -apple-system-control-accent;
+    --color-selection-border: color-mix(
+      in srgb,
+      var(--color-accent) 60%,
+      transparent
+    );
+    --color-selection-focus: color-mix(
+      in srgb,
+      var(--color-accent) 70%,
+      transparent
+    );
+    --color-selection-indicator: color-mix(
+      in srgb,
+      var(--color-accent) 90%,
+      transparent
+    );
+    --color-selection-hover: color-mix(
+      in srgb,
+      var(--color-accent) 14%,
+      transparent
+    );
+    --color-selection-hover-border: color-mix(
+      in srgb,
+      var(--color-accent) 40%,
+      transparent
+    );
+    --color-find-highlight: color-mix(
+      in srgb,
+      var(--color-accent) 30%,
+      transparent
+    );
+    --color-find-highlight-active: color-mix(
+      in srgb,
+      var(--color-accent) 75%,
+      transparent
+    );
+  }
+
+  :root[data-accent="system"][data-theme="light"] {
+    --color-selection-background: color-mix(
+      in srgb,
+      var(--color-accent) 18%,
+      transparent
+    );
+  }
+}
+
+/* Native macOS style (data-style="mac" — see useUiStyle), after Apple's HIG for macOS: the system
+   font (SF Pro) and AppKit's selection model — the selected list row is filled with the accent and
+   its text turns white while the window is key; in a background window the fill turns grey and the
+   text returns to the label colour. Grid tiles get a grey well with the accent pill on the name, as
+   in Finder. Only tokens change, so every feature keeps its layout. color-scheme makes WebKit
+   resolve its system colours for the app's own light/dark choice, not the OS one. */
+:root[data-style="mac"] {
+  color-scheme: dark;
+  --font-family-base: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --size-sidebar-top-inset: calc(var(--size-titlebar-mac) + var(--space-2));
+  /* A little air between the window's top edge and the tabs in the title-bar row. */
+  --size-content-top-inset: var(--space-2);
+  --color-entry-selected-row: var(--color-accent);
+  --color-entry-selected-row-border: transparent;
+  --color-entry-selected-row-indicator: transparent;
+  --color-entry-selected-row-text: var(--color-text-on-solid);
+  --color-entry-selected-row-folder: var(--color-text-on-solid);
+  --color-entry-selected-tile: var(--color-overlay-active);
+  --color-entry-selected-tile-border: transparent;
+  --color-entry-selected-label: var(--color-accent);
+  --color-entry-selected-label-text: var(--color-text-on-solid);
+  --color-column-open: var(--color-overlay-active);
+  --color-column-open-border: transparent;
+  --color-entry-name: var(--color-text-primary);
+  --color-entry-label: var(--color-text-primary);
+  --color-entry-hover-text: var(--color-text-primary);
+  --color-toolbar-background: transparent;
+}
+
+/* macOS palettes for the native style, keyed by the resolved theme (useTheme always sets
+   data-theme). Neutral greys instead of Sito's blue-slate: content on controlBackgroundColor
+   (#1E1E1E dark / white light), raised panels on windowBackgroundColor, label alphas for text,
+   separator-strength borders, and Apple's system colours for Finder tags. Danger text keeps Sito's
+   darker red in light mode: systemRed on white misses the HIG's 4.5:1 text contrast. Where WebKit
+   exposes AppKit's semantic colours, the @supports block below replaces the static values (and
+   follows Increase Contrast). */
+:root[data-style="mac"][data-theme="dark"] {
+  --color-background-app: rgb(30, 30, 30);
+  --color-background-sidebar-rgb: 40, 40, 40;
+
+  --color-surface-solid: rgb(50, 50, 50);
+  --color-surface-input: rgba(255, 255, 255, 0.06);
+  --color-surface-row: rgba(255, 255, 255, 0.04);
+  --color-surface-interactive: rgba(255, 255, 255, 0.1);
+  --color-surface-popover: rgba(40, 40, 40, 0.5);
+  --color-surface-popover-rgb: 40, 40, 40;
+  --color-surface-floating: rgb(50, 50, 50);
+  --color-surface-modal: rgba(50, 50, 50, 0.85);
+  --color-surface-modal-rgb: 50, 50, 50;
+  --color-surface-toast: rgba(50, 50, 50, 0.95);
+
+  --color-text-primary: rgba(255, 255, 255, 0.85);
+  --color-text-high: rgba(255, 255, 255, 0.85);
+  --color-text-secondary: rgba(255, 255, 255, 0.55);
+  --color-text-tertiary: rgba(255, 255, 255, 0.55);
+  --color-text-subtle: rgba(255, 255, 255, 0.55);
+  --color-text-dim: rgba(255, 255, 255, 0.47);
+  --color-text-muted: rgba(255, 255, 255, 0.42);
+
+  --color-border-faint: rgba(255, 255, 255, 0.04);
+  --color-border-soft: rgba(255, 255, 255, 0.07);
+  --color-border-default: rgba(255, 255, 255, 0.1);
+  --color-border-toast: rgba(255, 255, 255, 0.1);
+  --color-border-strong: rgba(255, 255, 255, 0.16);
+
+  --color-selection-background: rgb(70, 70, 70);
+  --color-entry-row-alternate: rgba(255, 255, 255, 0.04);
+  --color-toolbar-control: rgba(255, 255, 255, 0.05);
+  --color-toolbar-control-border: rgba(255, 255, 255, 0.1);
+  --color-toolbar-control-hover: rgba(255, 255, 255, 0.1);
+  --color-tab-dragging: rgb(58, 58, 58);
+  --color-scrollbar-thumb: rgb(90, 90, 90);
+  --color-range-track: rgb(70, 70, 70);
+
+  --color-danger: rgb(255, 69, 58);
+  --color-success: rgb(50, 215, 75);
+
+  --color-tag-gray: rgb(152, 152, 157);
+  --color-tag-green: rgb(50, 215, 75);
+  --color-tag-purple: rgb(191, 90, 242);
+  --color-tag-blue: rgb(10, 132, 255);
+  --color-tag-yellow: rgb(255, 214, 10);
+  --color-tag-red: rgb(255, 69, 58);
+  --color-tag-orange: rgb(255, 159, 10);
+}
+
+:root[data-style="mac"][data-theme="light"] {
+  --color-background-app: rgb(255, 255, 255);
+  --color-background-sidebar-rgb: 236, 236, 236;
+
+  --color-surface-solid: rgb(246, 246, 246);
+  --color-surface-popover-rgb: 246, 246, 246;
+  --color-surface-floating: rgba(255, 255, 255, 0.9);
+  --color-surface-modal: rgba(236, 236, 236, 0.9);
+  --color-surface-modal-rgb: 236, 236, 236;
+  --color-surface-toast: rgba(246, 246, 246, 0.97);
+
+  --color-text-primary: rgba(0, 0, 0, 0.85);
+  --color-text-high: rgba(0, 0, 0, 0.85);
+
+  --color-border-default: rgba(0, 0, 0, 0.1);
+  --color-border-toast: rgba(0, 0, 0, 0.1);
+
+  --color-tab-dragging: rgb(255, 255, 255);
+  --color-entry-row-alternate: rgba(0, 0, 0, 0.04);
+  --color-toolbar-control: rgb(255, 255, 255);
+  --color-toolbar-control-border: rgba(0, 0, 0, 0.1);
+  --color-toolbar-control-hover: rgb(242, 242, 242);
+
+  --color-tag-gray: rgb(142, 142, 147);
+  --color-tag-green: rgb(40, 205, 65);
+  --color-tag-purple: rgb(175, 82, 222);
+  --color-tag-blue: rgb(0, 122, 255);
+  --color-tag-yellow: rgb(255, 204, 0);
+  --color-tag-red: rgb(255, 59, 48);
+  --color-tag-orange: rgb(255, 149, 0);
+}
+
+/* AppKit semantic colours (labelColor, secondaryLabelColor, separatorColor,
+   controlBackgroundColor), resolved by WebKit for the page's color-scheme. Same specificity as the
+   palettes above and later, so they win for both themes when the keywords exist. Every keyword is
+   checked: a custom property accepts any value, so an unknown one would only fail where it's used
+   (e.g. a transparent content background). */
+@supports (color: -apple-system-label) and
+  (color: -apple-system-secondary-label) and (color: -apple-system-separator)
+  and (color: -apple-system-control-background) {
+  :root[data-style="mac"][data-theme] {
+    --color-background-app: -apple-system-control-background;
+    --color-text-primary: -apple-system-label;
+    --color-text-high: -apple-system-label;
+    --color-entry-detail: -apple-system-secondary-label;
+    --color-border-default: -apple-system-separator;
+  }
+}
+
+:root[data-style="mac"][data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Sidebar rows follow the macOS sidebar size (System Settings › Appearance › Sidebar icon size),
+   approximating Finder's source-list metrics: row height, label and glyph grow together. Rows lose
+   their vertical padding so the fixed height alone sets the rhythm. */
+:root[data-style="mac"] {
+  --size-sidebar-item-padding-y: var(--space-0);
+}
+
+:root[data-style="mac"][data-sidebar-size="small"] {
+  --size-sidebar-item: 24px;
+  --font-size-sidebar-item: var(--font-size-sm);
+  --font-size-sidebar-icon: var(--font-size-md);
+}
+
+:root[data-style="mac"][data-sidebar-size="medium"] {
+  --size-sidebar-item: 28px;
+  --font-size-sidebar-item: var(--font-size-base);
+  --font-size-sidebar-icon: var(--font-size-lg);
+}
+
+:root[data-style="mac"][data-sidebar-size="large"] {
+  --size-sidebar-item: 32px;
+  --font-size-sidebar-item: var(--font-size-lg);
+  --font-size-sidebar-icon: var(--font-size-xl);
+}
+
+/* Background (non-key) window: selections go grey, text back to the label colour. */
+:root[data-style="mac"][data-window-active="false"] {
+  --color-entry-selected-row: var(--color-overlay-active);
+  --color-entry-selected-row-text: var(--color-text-primary);
+  --color-entry-selected-row-folder: var(--color-accent);
+  --color-entry-selected-label: var(--color-overlay-active);
+  --color-entry-selected-label-text: var(--color-text-primary);
+}
+
+/* Where WebKit exposes AppKit's semantic colours, use them instead of the overlay approximations
+   above (HIG: never hard-code system colours; they change between releases). */
+@supports (color: -apple-system-unemphasized-selected-content-background) {
+  :root[data-style="mac"] {
+    --color-entry-selected-tile: -apple-system-unemphasized-selected-content-background;
+    --color-column-open: -apple-system-unemphasized-selected-content-background;
+  }
+
+  :root[data-style="mac"][data-window-active="false"] {
+    --color-entry-selected-row: -apple-system-unemphasized-selected-content-background;
+    --color-entry-selected-label: -apple-system-unemphasized-selected-content-background;
+  }
+}
+
+/* macOS Reduce transparency (data-reduce-transparency, see useReduceTransparency), in both styles:
+   translucent surfaces turn solid and the popover shadow stops borrowing the (now opaque) popover
+   colour. [data-theme] matches the palettes' specificity; being later, this wins. Blur and the
+   user's sidebar / context-menu alpha are dropped in index.css. */
+:root[data-reduce-transparency="true"][data-theme] {
+  --color-surface-popover: rgb(var(--color-surface-popover-rgb));
+  --color-surface-floating: rgb(var(--color-surface-popover-rgb));
+  --color-surface-modal: rgb(var(--color-surface-modal-rgb));
+  --color-surface-toast: var(--color-surface-solid);
+  --shadow-popover: var(--shadow-mac-menu);
+  --sito-ui-dialog-backdrop-filter: none;
 }

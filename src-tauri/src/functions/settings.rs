@@ -18,8 +18,10 @@ pub struct AppSettings {
     show_hidden: bool,
     // Colour theme: "system" (follow OS), "light", or "dark".
     theme: String,
-    // Accent hue: "blue", "navy", "red", "teal", or "gold".
+    // Accent hue: "system" (macOS accent), "blue", "navy", "red", "teal", or "gold".
     accent_color: String,
+    // Interface style: "sito" (app look) or "native" (follow the OS design; macOS only).
+    ui_style: String,
     // Default folder zoom multiplier (1.0 = 100%) for folders without their own saved zoom.
     default_zoom: f64,
     // Grid tile/icon size multiplier (1.0 = default tile), independent of the per-folder zoom.
@@ -92,6 +94,11 @@ pub struct AppSettings {
     show_folder_sizes: bool,
     // Show "used / total" text under each volume's usage bar in the sidebar. Off by default.
     show_volume_size: bool,
+    // Customizable toolbar (path bar): which optional item groups are shown. All on by default.
+    show_toolbar_navigation: bool,
+    show_toolbar_home: bool,
+    show_toolbar_views: bool,
+    show_toolbar_info: bool,
     // Glob patterns (matched against an entry's file name) excluded from recursive folder-size
     // calculation, e.g. ".DS_Store", "*.tmp", "node_modules". Empty by default. Applied live: on
     // save these replace the size-index name-globs and the size cache is cleared so it recomputes.
@@ -144,6 +151,7 @@ impl Default for AppSettings {
             show_hidden: false,
             theme: "system".to_string(),
             accent_color: "blue".to_string(),
+            ui_style: "sito".to_string(),
             default_zoom: 1.0,
             grid_icon_size: 1.0,
             zoom_with_modifier_wheel: true,
@@ -174,6 +182,10 @@ impl Default for AppSettings {
             show_system_stats: false,
             show_folder_sizes: false,
             show_volume_size: false,
+            show_toolbar_navigation: true,
+            show_toolbar_home: true,
+            show_toolbar_views: true,
+            show_toolbar_info: true,
             size_ignores: default_size_ignores(),
             show_onboarding: true,
             onboarding_seen: false,

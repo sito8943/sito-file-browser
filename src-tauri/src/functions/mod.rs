@@ -11,4 +11,5 @@ pub mod settings;
 pub mod sidebar;
 pub mod storage;
 pub mod system;
+pub mod system_icons;
 pub mod terminal;

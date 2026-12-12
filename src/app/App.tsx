@@ -16,6 +16,8 @@ import { CompressProvider } from "@/shared/providers/CompressProvider";
 import { FolderPickerProvider } from "@/shared/providers/FolderPickerProvider";
 import { FilePickerProvider } from "@/shared/providers/FilePickerProvider";
 import { TagsProvider } from "@/shared/providers/TagsProvider";
+import { SystemIconsProvider } from "@/shared/providers/SystemIconsProvider";
+import { isMacPlatform } from "@/shared/keymap";
 import {
   KeymapProvider,
   HotkeyProvider,
@@ -26,6 +28,7 @@ import SideBar, { SidebarResizeHandle } from "@/features/sidebar";
 import { OnboardingProvider, OnboardingDialog } from "@/features/onboarding";
 import { ChangelogProvider, ChangelogDialog } from "@/features/changelog";
 import ShortcutsDialog from "@/features/shortcuts";
+import MenuBar from "@/features/menuBar";
 import { SettingsProvider } from "@/features/settings";
 import {
   RemoteProvider,
@@ -48,6 +51,11 @@ import { useDockMenu } from "./hooks/useDockMenu";
 import { useTheme } from "./hooks/useTheme";
 import { useFileTypes } from "./hooks/useFileTypes";
 import { useAccent } from "./hooks/useAccent";
+import { useUiStyle } from "./hooks/useUiStyle";
+import { useNativeChrome } from "./hooks/useNativeChrome";
+import { useWindowActive } from "./hooks/useWindowActive";
+import { useSidebarSize } from "./hooks/useSidebarSize";
+import { useReduceTransparency } from "./hooks/useReduceTransparency";
 import { useControlBridge } from "./hooks/useControlBridge";
 import { useControlProbe } from "./hooks/useControlProbe";
 import { usePageUsage } from "./hooks/usePageUsage";
@@ -61,11 +69,13 @@ import { classNames } from "@/shared/utils";
 import { t } from "@/lang";
 import {
   VIEW_MODE,
+  UI_STYLE,
   type ViewMode,
   type StartupMode,
   type DragDropAction,
   type Theme,
   type Accent,
+  type UiStyle,
 } from "@/shared/constants";
 
 const App = () => {
@@ -116,6 +126,13 @@ const App = () => {
   useTheme(settings.theme as Theme);
   useFileTypes(settings.fileTypeExtensions);
   useAccent(settings.accentColor as Accent);
+  useUiStyle(settings.uiStyle as UiStyle);
+  // Native macOS style: SF Symbols and Finder icons (SystemIconsProvider below).
+  const nativeStyle = settings.uiStyle === UI_STYLE.NATIVE && isMacPlatform();
+  useNativeChrome(settings.uiStyle as UiStyle);
+  useSidebarSize(settings.uiStyle as UiStyle);
+  useReduceTransparency();
+  useWindowActive();
   const [view, setView] = useState<ViewMode>(VIEW_MODE.GRID);
   const zoom = useZoom(fs, tabs.path, view, settings.defaultZoom);
   const { toasts, dismissToast } = useToasts();
@@ -331,90 +348,96 @@ const App = () => {
       }}
     >
       <ModalProvider>
-        <TagsProvider>
-          <KeymapProvider>
-            <HotkeyProvider>
-              {/* Inside HotkeyProvider so the confirm dialog's Escape-to-close (a MODAL-scope
+        <SystemIconsProvider enabled={nativeStyle}>
+          <TagsProvider>
+            <KeymapProvider>
+              <HotkeyProvider>
+                {/* Inside HotkeyProvider so the confirm dialog's Escape-to-close (a MODAL-scope
                   hotkey) and modal-scope suppression actually register. */}
-              <ConfirmProvider>
-                {/* Archive compress/extract flows + options dialog. Inside ConfirmProvider so its
+                <ConfirmProvider>
+                  {/* Archive compress/extract flows + options dialog. Inside ConfirmProvider so its
                     dialog shares the same modal/hotkey scope. */}
-                <CompressProvider>
-                  {/* Custom folder picker (vs native Finder dialog); inside HotkeyProvider/ModalProvider
+                  <CompressProvider>
+                    {/* Custom folder picker (vs native Finder dialog); inside HotkeyProvider/ModalProvider
                   so its dialog gets MODAL-scope suppression and focus trapping like other dialogs. */}
-                  <FolderPickerProvider
-                    useCustom={settings.useCustomFolderPicker}
-                  >
-                    <FilePickerProvider
+                    <FolderPickerProvider
                       useCustom={settings.useCustomFolderPicker}
-                      colorfulFileTypes={settings.colorfulFileTypes}
                     >
-                      <ShortcutHelpProvider>
-                        <OnboardingProvider>
-                          <ChangelogProvider>
-                            {/* Above SettingsProvider: the Phone access controls read it. */}
-                            <RemoteProvider>
-                              <SettingsProvider
-                                settings={settings}
-                                update={update}
-                              >
-                                <div
-                                  className={classNames(
-                                    "App",
-                                    sidebar.collapsed && "collapsed",
-                                  )}
-                                  // Expanded-column width; the collapsed rule overrides it (see index.css).
-                                  style={
-                                    {
-                                      "--sidebar-width": `${settings.sidebarWidth}px`,
-                                      // Alpha of the context-menu background (see ContextMenu.css); menus are
-                                      // descendants of .App, so they inherit this override.
-                                      "--context-menu-opacity":
-                                        settings.contextMenuOpacity,
-                                      // Alpha of the preview controls pill (see Preview.css); the pill is a
-                                      // descendant of .App, so it inherits this override.
-                                      "--preview-controls-opacity":
-                                        settings.previewControlsOpacity,
-                                    } as CSSProperties
-                                  }
+                      <FilePickerProvider
+                        useCustom={settings.useCustomFolderPicker}
+                        colorfulFileTypes={settings.colorfulFileTypes}
+                      >
+                        <ShortcutHelpProvider>
+                          <OnboardingProvider>
+                            <ChangelogProvider>
+                              {/* Above SettingsProvider: the Phone access controls read it. */}
+                              <RemoteProvider>
+                                <SettingsProvider
+                                  settings={settings}
+                                  update={update}
                                 >
-                                  <SideBar
-                                    collapsed={sidebar.collapsed}
-                                    onToggle={sidebar.toggle}
-                                  />
-                                  {!sidebar.collapsed && (
-                                    <SidebarResizeHandle />
-                                  )}
-                                  <AppContent />
-                                </div>
-                                {/* Welcome guide; inside SettingsProvider because its steps reuse the
+                                  <div
+                                    className={classNames(
+                                      "App",
+                                      sidebar.collapsed && "collapsed",
+                                    )}
+                                    // Expanded-column width; the collapsed rule overrides it (see index.css).
+                                    style={
+                                      {
+                                        "--sidebar-width": `${settings.sidebarWidth}px`,
+                                        // Alpha of the context-menu background (see ContextMenu.css); menus are
+                                        // descendants of .App, so they inherit this override.
+                                        "--context-menu-opacity":
+                                          settings.contextMenuOpacity,
+                                        // Alpha of the preview controls pill (see Preview.css); the pill is a
+                                        // descendant of .App, so it inherits this override.
+                                        "--preview-controls-opacity":
+                                          settings.previewControlsOpacity,
+                                      } as CSSProperties
+                                    }
+                                  >
+                                    <SideBar
+                                      collapsed={sidebar.collapsed}
+                                      onToggle={sidebar.toggle}
+                                    />
+                                    {!sidebar.collapsed && (
+                                      <SidebarResizeHandle />
+                                    )}
+                                    <AppContent />
+                                  </div>
+                                  {/* Welcome guide; inside SettingsProvider because its steps reuse the
                               settings controls, and it auto-opens once settings are hydrated. */}
-                                <OnboardingDialog
-                                  settingsReady={settingsReady}
-                                />
-                                {/* Post-update "what's new" toast + changelog dialog. */}
-                                <ChangelogDialog
-                                  settingsReady={settingsReady}
-                                />
-                                {/* Remote control: QR + SAS pairing dialog and the "a phone is
+                                  <OnboardingDialog
+                                    settingsReady={settingsReady}
+                                  />
+                                  {/* Post-update "what's new" toast + changelog dialog. */}
+                                  <ChangelogDialog
+                                    settingsReady={settingsReady}
+                                  />
+                                  {/* Remote control: QR + SAS pairing dialog and the "a phone is
                               browsing" notice. */}
-                                <PairDeviceDialog />
-                                <RemoteIndicator />
-                              </SettingsProvider>
-                            </RemoteProvider>
-                          </ChangelogProvider>
-                        </OnboardingProvider>
-                        <ShortcutsDialog />
-                        <ToastStack toasts={toasts} onDismiss={dismissToast} />
-                        <DataChoices />
-                      </ShortcutHelpProvider>
-                    </FilePickerProvider>
-                  </FolderPickerProvider>
-                </CompressProvider>
-              </ConfirmProvider>
-            </HotkeyProvider>
-          </KeymapProvider>
-        </TagsProvider>
+                                  <PairDeviceDialog />
+                                  <RemoteIndicator />
+                                </SettingsProvider>
+                              </RemoteProvider>
+                            </ChangelogProvider>
+                          </OnboardingProvider>
+                          <ShortcutsDialog />
+                          <MenuBar />
+                          <ToastStack
+                            toasts={toasts}
+                            onDismiss={dismissToast}
+                          />
+                          <DataChoices />
+                        </ShortcutHelpProvider>
+                      </FilePickerProvider>
+                    </FolderPickerProvider>
+                  </CompressProvider>
+                </ConfirmProvider>
+              </HotkeyProvider>
+            </KeymapProvider>
+          </TagsProvider>
+        </SystemIconsProvider>
       </ModalProvider>
     </StateProvider>
   );

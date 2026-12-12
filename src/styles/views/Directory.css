@@ -423,7 +423,7 @@ body.is-entry-dragging .drag_ghost {
   text-align: center;
   font-size: var(--font-size-sm);
   font-weight: 400;
-  color: var(--color-text-subtle);
+  color: var(--color-entry-label);
   -webkit-user-select: none;
   user-select: none;
   min-width: 0;
@@ -451,7 +451,7 @@ body.is-entry-dragging .drag_ghost {
 
 .directory_page .grid .dir_entry_item:hover .icon svg,
 .directory_page .grid .dir_entry_item:hover .name h3 {
-  color: var(--color-text-secondary);
+  color: var(--color-entry-hover-text);
 }
 
 /* Folders keep the accent on hover (the generic hover above would grey them out). */
@@ -464,19 +464,36 @@ body.is-entry-dragging .drag_ghost {
 }
 
 .directory_page .grid .dir_entry_item.selected {
-  background-color: var(--color-selection-background);
-  border: var(--border-width-default) solid var(--color-selection-border);
+  background-color: var(--color-entry-selected-tile);
+  border: var(--border-width-default) solid
+    var(--color-entry-selected-tile-border);
 }
 
-.directory_page .grid .dir_entry_item.selected .icon svg,
+.directory_page .grid .dir_entry_item.selected .icon svg {
+  color: var(--color-entry-selected-tile-icon);
+}
+
+/* The name label's fill is transparent in the Sito style; the mac style turns it into Finder's
+   accent pill (padding + radius below only show once the fill is visible). */
 .directory_page .grid .dir_entry_item.selected .name h3 {
-  color: var(--color-text-primary);
+  color: var(--color-entry-selected-label-text);
+  background-color: var(--color-entry-selected-label);
+}
+
+:root[data-style="mac"]
+  .directory_page
+  .grid
+  .dir_entry_item.selected
+  .name
+  h3 {
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
 }
 
 /* Selected folders keep the accent — the generic selected rule above would turn them near-black,
    which reads as a black blob on the accent-tinted tile. */
 .directory_page .grid .dir_entry_item.selected .icon.is_dir svg {
-  color: var(--color-accent);
+  color: var(--color-entry-selected-tile-folder);
 }
 
 .directory_page .list {
@@ -674,7 +691,7 @@ body.is-entry-dragging .drag_ghost {
   user-select: none;
   font-size: var(--font-size-base);
   font-weight: 400;
-  color: var(--color-text-secondary);
+  color: var(--color-entry-name);
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -691,7 +708,7 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item .date_created h3 {
   font-size: var(--font-size-sm);
   font-weight: 400;
-  color: var(--color-text-tertiary);
+  color: var(--color-entry-detail);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -708,7 +725,7 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item .size h3 {
   font-size: var(--font-size-xs);
   font-weight: 400;
-  color: var(--color-text-tertiary);
+  color: var(--color-entry-detail);
   background-color: var(--color-surface-popover);
   backdrop-filter: blur(var(--blur-large));
   border-radius: var(--radius-sm);
@@ -727,12 +744,17 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item .kind h3 {
   font-size: var(--font-size-sm);
   font-weight: 400;
-  color: var(--color-text-tertiary);
+  color: var(--color-entry-detail);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Striped rows (macOS style); transparent in Sito's style. Hover and selection paint over it. */
+.directory_page .list .dir_entry_item.alternate {
+  background-color: var(--color-entry-row-alternate);
 }
 
 .directory_page .list .dir_entry_item:hover {
@@ -745,7 +767,7 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item:hover .date_created h3,
 .directory_page .list .dir_entry_item:hover .size h3,
 .directory_page .list .dir_entry_item:hover .kind h3 {
-  color: var(--color-text-secondary);
+  color: var(--color-entry-hover-text);
 }
 
 /* Folders keep the accent on hover (see grid). */
@@ -754,13 +776,14 @@ body.is-entry-dragging .drag_ghost {
 }
 
 .directory_page .list .dir_entry_item.selected {
-  background-color: var(--color-selection-background);
+  background-color: var(--color-entry-selected-row);
   /* Inset outline adds a full selection frame without shifting the column geometry. */
-  outline: var(--border-width-default) solid var(--color-selection-border);
+  outline: var(--border-width-default) solid
+    var(--color-entry-selected-row-border);
   outline-offset: calc(-1 * var(--border-width-default));
   border-radius: var(--radius-sm);
   box-shadow: inset var(--border-width-accent) 0 0
-    var(--color-selection-indicator);
+    var(--color-entry-selected-row-indicator);
 }
 
 .directory_page .list .dir_entry_item.selected .icon svg,
@@ -769,12 +792,12 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item.selected .date_created h3,
 .directory_page .list .dir_entry_item.selected .size h3,
 .directory_page .list .dir_entry_item.selected .kind h3 {
-  color: var(--color-text-primary);
+  color: var(--color-entry-selected-row-text);
 }
 
-/* Selected folders keep the accent in list view too (see grid). */
+/* Selected folders keep the accent in list view too (see grid); white on the mac accent row. */
 .directory_page .list .dir_entry_item.selected .icon.is_dir svg {
-  color: var(--color-accent);
+  color: var(--color-entry-selected-row-folder);
 }
 
 .directory_page .list .dir_entry_item:first-child {

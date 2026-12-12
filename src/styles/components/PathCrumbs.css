@@ -37,7 +37,7 @@
   border: none;
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  font-family: "Inter", sans-serif;
+  font-family: var(--font-family-base);
   font-size: var(--font-size-base);
   cursor: pointer;
   transition: all 0.15s ease-in-out;

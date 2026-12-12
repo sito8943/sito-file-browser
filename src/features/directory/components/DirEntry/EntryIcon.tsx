@@ -1,14 +1,19 @@
 import Icon from "@/shared/components/elements/Icon";
 import { classNames } from "@/shared/utils";
 import { entryIconColor, useFileTypeExtensions } from "@/shared/formats";
+import { SYSTEM_ENTRY_ICON_SIZE } from "@/shared/constants";
+import { useSystemIcon } from "@/shared/providers/SystemIconsProvider";
 
 import { FOLDER_ICON, getFileIcon } from "@sito/file-icons";
 
 import type { EntryIconProps } from "./types";
+import { systemEntryIconKey } from "./utils";
 
-// The entry's leading visual: a lazy-loaded thumbnail when available, else a folder glyph or a
-// file-type glyph resolved from the extension (zip, audio, code, …).
+// The entry's leading visual: a lazy-loaded thumbnail when available, else — under the native macOS
+// style — the Finder icon for the item, else a folder glyph or a file-type glyph resolved from the
+// extension (zip, audio, code, …), which also shows while the Finder icon loads.
 const EntryIcon = ({
+  path,
   colorfulFileTypes,
   isDir,
   tags,
@@ -28,6 +33,10 @@ const EntryIcon = ({
     extensions: fileTypes,
     colorfulFileTypes,
   });
+  const systemIcon = useSystemIcon(
+    systemEntryIconKey(path, isDir),
+    SYSTEM_ENTRY_ICON_SIZE,
+  );
 
   return (
     <div
@@ -69,6 +78,14 @@ const EntryIcon = ({
           decoding="async"
           onLoad={finishLoad}
           onError={finishLoad}
+        />
+      ) : systemIcon ? (
+        <img
+          className="system_icon"
+          src={systemIcon}
+          decoding="async"
+          draggable={false}
+          alt=""
         />
       ) : (
         <Icon

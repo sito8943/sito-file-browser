@@ -11,6 +11,8 @@ export type FolderThumbnail = {
 };
 
 export type EntryIconProps = {
+  // Absolute path (or sftp:// URL) of the entry; picks its Finder icon under the native mac style.
+  path: string;
   colorfulFileTypes: boolean;
   isDir: boolean;
   tags: Tag[];
@@ -43,6 +45,8 @@ export type DirEntryItemProps = {
   selected: boolean;
   // On the clipboard in cut mode — dimmed to 50% until pasted or cleared.
   cut: boolean;
+  // Every second row in display order; the list view may tint it (macOS style stripes rows).
+  alternate: boolean;
   // The single selected entry that should take keyboard focus (and scroll into view). Distinct
   // from `selected` so bulk selections (Shift / Ctrl+A) don't yank focus to the last item.
   focused: boolean;

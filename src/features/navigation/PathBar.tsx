@@ -9,6 +9,7 @@ import { RECENTS, type ViewMode } from "@/shared/constants";
 import { useKeymap, formatBinding, KEYMAP_ACTION } from "@/shared/keymap";
 import { classNames, isTagsPath, tagFromPath, dirname } from "@/shared/utils";
 import { useDirectory } from "@/features/directory";
+import { useSettings } from "@/features/settings";
 import { t } from "@/lang";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
 
@@ -120,6 +121,8 @@ const PathBar = () => {
   };
 
   const { keymap } = useKeymap();
+  // Customizable toolbar (Settings › Appearance › Toolbar): hidden groups keep their shortcuts.
+  const { settings } = useSettings();
   usePathBarShortcuts({
     goBack,
     goForward,
@@ -135,49 +138,53 @@ const PathBar = () => {
 
   return (
     <div className="PathBar">
-      <div className="controls shadow">
-        <IconButton
-          icon={faArrowLeft}
-          onClick={goBack}
-          disabled={!canGoBack}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.LG}
-          tooltip={t.pathbar.back}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.NAV_BACK])}
-          aria-label={t.pathbar.back}
-        />
-        <IconButton
-          icon={faArrowRight}
-          onClick={goForward}
-          disabled={!canGoForward}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.LG}
-          tooltip={t.pathbar.forward}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.NAV_FORWARD])}
-          aria-label={t.pathbar.forward}
-        />
-        <IconButton
-          icon={faArrowUp}
-          onClick={goUp}
-          disabled={path === "" || path === RECENTS || isTagsPath(path)}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.LG}
-          tooltip={t.pathbar.up}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.NAV_UP])}
-          aria-label={t.pathbar.up}
-        />
-      </div>
+      {settings.showToolbarNavigation && (
+        <div className="controls shadow">
+          <IconButton
+            icon={faArrowLeft}
+            onClick={goBack}
+            disabled={!canGoBack}
+            variant={ICON_BUTTON_VARIANT.BOXED}
+            size={ICON_BUTTON_SIZE.LG}
+            tooltip={t.pathbar.back}
+            hotkey={formatBinding(keymap[KEYMAP_ACTION.NAV_BACK])}
+            aria-label={t.pathbar.back}
+          />
+          <IconButton
+            icon={faArrowRight}
+            onClick={goForward}
+            disabled={!canGoForward}
+            variant={ICON_BUTTON_VARIANT.BOXED}
+            size={ICON_BUTTON_SIZE.LG}
+            tooltip={t.pathbar.forward}
+            hotkey={formatBinding(keymap[KEYMAP_ACTION.NAV_FORWARD])}
+            aria-label={t.pathbar.forward}
+          />
+          <IconButton
+            icon={faArrowUp}
+            onClick={goUp}
+            disabled={path === "" || path === RECENTS || isTagsPath(path)}
+            variant={ICON_BUTTON_VARIANT.BOXED}
+            size={ICON_BUTTON_SIZE.LG}
+            tooltip={t.pathbar.up}
+            hotkey={formatBinding(keymap[KEYMAP_ACTION.NAV_UP])}
+            aria-label={t.pathbar.up}
+          />
+        </div>
+      )}
 
-      <IconButton
-        icon={faHouse}
-        onClick={goHome}
-        variant={ICON_BUTTON_VARIANT.BOXED}
-        size={ICON_BUTTON_SIZE.LG}
-        tooltip={t.pathbar.home}
-        hotkey={formatBinding(keymap[KEYMAP_ACTION.GO_HOME])}
-        aria-label={t.pathbar.home}
-        className="shadow"
-      />
+      {settings.showToolbarHome && (
+        <IconButton
+          icon={faHouse}
+          onClick={goHome}
+          variant={ICON_BUTTON_VARIANT.BOXED}
+          size={ICON_BUTTON_SIZE.LG}
+          tooltip={t.pathbar.home}
+          hotkey={formatBinding(keymap[KEYMAP_ACTION.GO_HOME])}
+          aria-label={t.pathbar.home}
+          className="shadow"
+        />
+      )}
 
       {path === RECENTS ? (
         <div className="path_label shadow">{t.pathbar.recents}</div>
@@ -197,39 +204,42 @@ const PathBar = () => {
       {/* Search-result filters live just left of the view toggle, only while a search is active. */}
       {search.trim().length > 0 && <SearchFilters />}
 
-      {VIEW_OPTIONS.map(({ value, icon, label }) => (
+      {settings.showToolbarViews &&
+        VIEW_OPTIONS.map(({ value, icon, label }) => (
+          <IconButton
+            key={value}
+            icon={icon}
+            onClick={() => chooseView(value)}
+            variant={ICON_BUTTON_VARIANT.BOXED}
+            size={ICON_BUTTON_SIZE.LG}
+            tooltip={label()}
+            hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_VIEW])}
+            aria-label={label()}
+            aria-pressed={view === value}
+            className={classNames(
+              "shadow",
+              "view_toggle",
+              view === value && "active",
+            )}
+          />
+        ))}
+
+      {settings.showToolbarInfo && (
         <IconButton
-          key={value}
-          icon={icon}
-          onClick={() => chooseView(value)}
+          icon={faCircleInfo}
+          onClick={toggleInfoPanel}
           variant={ICON_BUTTON_VARIANT.BOXED}
           size={ICON_BUTTON_SIZE.LG}
-          tooltip={label()}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_VIEW])}
-          aria-label={label()}
-          aria-pressed={view === value}
+          tooltip={t.pathbar.toggleInfo}
+          hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_INFO])}
+          aria-label={t.pathbar.toggleInfo}
           className={classNames(
             "shadow",
-            "view_toggle",
-            view === value && "active",
+            "info_toggle",
+            infoPanelOpen && "active",
           )}
         />
-      ))}
-
-      <IconButton
-        icon={faCircleInfo}
-        onClick={toggleInfoPanel}
-        variant={ICON_BUTTON_VARIANT.BOXED}
-        size={ICON_BUTTON_SIZE.LG}
-        tooltip={t.pathbar.toggleInfo}
-        hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_INFO])}
-        aria-label={t.pathbar.toggleInfo}
-        className={classNames(
-          "shadow",
-          "info_toggle",
-          infoPanelOpen && "active",
-        )}
-      />
+      )}
     </div>
   );
 };

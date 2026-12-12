@@ -7,6 +7,9 @@ import ToastStack from "@/shared/components/patterns/ToastStack";
 import { useToasts } from "@/app/hooks/useToasts";
 import { useTheme } from "@/app/hooks/useTheme";
 import { useAccent } from "@/app/hooks/useAccent";
+import { useUiStyle } from "@/app/hooks/useUiStyle";
+import { useWindowActive } from "@/app/hooks/useWindowActive";
+import { useReduceTransparency } from "@/app/hooks/useReduceTransparency";
 import { FileSystemManager } from "@/shared/managers/FileSystemManager";
 import { getSettings } from "@/shared/services/api";
 import {
@@ -14,6 +17,7 @@ import {
   KEY,
   type Theme,
   type Accent,
+  type UiStyle,
 } from "@/shared/constants";
 import { notify, TOAST_TYPE } from "@/shared/toast";
 import { t } from "@/lang";
@@ -43,6 +47,9 @@ const PropertiesWindow = ({ target }: { target: string }) => {
   }, []);
   useTheme(settings.theme as Theme);
   useAccent(settings.accentColor as Accent);
+  useUiStyle(settings.uiStyle as UiStyle);
+  useWindowActive();
+  useReduceTransparency();
 
   const state = useMemo(
     () => ({ ...initialState, fs, dateFormat: settings.dateFormat }),

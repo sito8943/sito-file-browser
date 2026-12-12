@@ -44,3 +44,20 @@
 .QuickBar .quick_actions .qa_danger svg {
   color: var(--color-danger);
 }
+
+/* Native macOS style: the QuickBar loses its fill (--color-toolbar-background), so its buttons get
+   the toolbar control surface and hairline edge (see PathBar.css). */
+:root[data-style="mac"] .QuickBar .Button.IconButton,
+:root[data-style="mac"] .QuickBar .quick_actions .quick_action_menu_label {
+  background-color: var(--color-toolbar-control);
+  box-shadow: inset 0 0 0 var(--size-toolbar-control-border)
+    var(--color-toolbar-control-border);
+}
+
+:root[data-style="mac"] .QuickBar .Button.IconButton:hover:not(:disabled),
+:root[data-style="mac"]
+  .QuickBar
+  .quick_actions
+  .quick_action_menu_label:hover {
+  background-color: var(--color-toolbar-control-hover);
+}

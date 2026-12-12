@@ -20,6 +20,7 @@ export const USAGE_PREFIX = {
   PAGE: "page",
   ACTION: "action",
   HOTKEY: "hotkey",
+  MENU_BAR: "menu_bar",
   SETTING: "setting",
   SIDEBAR_MENU: "sidebar.menu",
   VOLUMES_MENU: "volumes.menu",

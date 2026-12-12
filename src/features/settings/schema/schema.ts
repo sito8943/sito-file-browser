@@ -7,7 +7,9 @@ import {
   GRID_ICON_SIZE_STEP,
   DRAG_DROP_ACTION,
   THEME,
+  UI_STYLE,
 } from "@/shared/constants";
+import { isMacPlatform } from "@/shared/keymap";
 import { t } from "@/lang";
 
 import { ZOOM_OPTIONS } from "../components/SettingsDialog/constants";
@@ -196,6 +198,24 @@ export const SETTINGS_SCHEMA: readonly SettingDescriptor[] = [
       { value: THEME.DARK, label: t.settings.themeDark },
     ],
   },
+  // Native style only exists for macOS today, so the row is offered there only (elsewhere the stored
+  // value is ignored by useUiStyle).
+  ...(isMacPlatform()
+    ? [
+        {
+          kind: SETTING_KIND.SELECT,
+          key: "uiStyle",
+          section: SETTINGS_SECTION.APPEARANCE,
+          subsection: () => t.settings.subsections.theme,
+          label: () => t.settings.uiStyle,
+          hint: () => t.settings.uiStyleHint,
+          options: () => [
+            { value: UI_STYLE.SITO, label: t.settings.uiStyleSito },
+            { value: UI_STYLE.NATIVE, label: t.settings.uiStyleNative },
+          ],
+        } satisfies SettingDescriptor,
+      ]
+    : []),
   {
     kind: SETTING_KIND.CUSTOM,
     key: "accentColor",
@@ -264,6 +284,40 @@ export const SETTINGS_SCHEMA: readonly SettingDescriptor[] = [
     subsection: () => t.settings.subsections.layout,
     label: () => t.settings.showVolumeSize,
     hint: () => t.settings.showVolumeSizeHint,
+  },
+  // Customizable toolbar (HIG): hide the PathBar groups you don't use. The path field and search
+  // always stay — the search hotkey focuses that field.
+  {
+    kind: SETTING_KIND.TOGGLE,
+    key: "showToolbarNavigation",
+    section: SETTINGS_SECTION.APPEARANCE,
+    subsection: () => t.settings.subsections.toolbar,
+    label: () => t.settings.toolbarNavigation,
+    hint: () => t.settings.toolbarNavigationHint,
+  },
+  {
+    kind: SETTING_KIND.TOGGLE,
+    key: "showToolbarHome",
+    section: SETTINGS_SECTION.APPEARANCE,
+    subsection: () => t.settings.subsections.toolbar,
+    label: () => t.settings.toolbarHome,
+    hint: () => t.settings.toolbarHomeHint,
+  },
+  {
+    kind: SETTING_KIND.TOGGLE,
+    key: "showToolbarViews",
+    section: SETTINGS_SECTION.APPEARANCE,
+    subsection: () => t.settings.subsections.toolbar,
+    label: () => t.settings.toolbarViews,
+    hint: () => t.settings.toolbarViewsHint,
+  },
+  {
+    kind: SETTING_KIND.TOGGLE,
+    key: "showToolbarInfo",
+    section: SETTINGS_SECTION.APPEARANCE,
+    subsection: () => t.settings.subsections.toolbar,
+    label: () => t.settings.toolbarInfo,
+    hint: () => t.settings.toolbarInfoHint,
   },
   {
     kind: SETTING_KIND.RANGE,
