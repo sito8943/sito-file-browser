@@ -2,7 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
-## [0.22.1]
+## [0.23.0]
+
+### Added
+
+- Column view: a third view next to list and grid, like Finder's. The current folder is the active column; the folders above it (from where you switched to columns) show to the left and the selected folder's contents to the right. Click any column to move there, use ←/→ to step between columns and ↑/↓ within one. The view switch hotkey now cycles list, grid and columns (`1302708`)
 
 ### Security
 
