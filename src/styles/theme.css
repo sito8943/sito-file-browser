@@ -97,6 +97,10 @@
   --size-list-col-date: 110px;
   --size-list-col-size: 90px;
   --size-list-col-kind: 100px;
+  /* Column view geometry (Finder's defaults): fixed compact rows, independent of the folder zoom. */
+  --size-column-pane-width: 240px;
+  --size-column-row: 26px;
+  --size-column-icon: 18px;
   --size-tab-height: 30px;
   --size-tab-min-width: 88px;
   --size-tab-max-width: 180px;

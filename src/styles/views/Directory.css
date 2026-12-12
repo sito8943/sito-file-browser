@@ -30,6 +30,14 @@
   padding: 0 var(--space-2-5) var(--space-2-5);
 }
 
+/* Column view: the entries area stops scrolling itself and hosts the horizontal column strip,
+   whose columns scroll one by one (see ColumnBrowser.css). */
+.directory_page .directory_content.columns {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}
+
 /* Hidden columns (toggled from the list header context menu). The cell stays in the DOM but is
    removed from the grid flow, so the dynamic --list-grid (set inline with one track per visible
    column) keeps the header and rows aligned. Name is never hideable.

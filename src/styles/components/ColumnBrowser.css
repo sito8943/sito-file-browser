@@ -1,0 +1,150 @@
+/* Finder-style column view: a horizontal strip of fixed-width columns. Rows are compact and fixed
+   (--size-column-row): the folder zoom and Icon size don't apply here, as in Finder. */
+.column_browser {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.column_browser .column_pane {
+  /* Positioned so a row's offsetTop is relative to its column (used to centre the open step). */
+  position: relative;
+  flex: 0 0 var(--size-column-pane-width);
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 var(--space-1-5) var(--space-2-5);
+  /* Hairline divider between columns. Drawn as an inset shadow: the columns are static
+     containers, which get no border (borders mark clickable surfaces). */
+  box-shadow: inset calc(-1 * var(--border-width-default)) 0 0
+    var(--color-border-faint);
+}
+
+.column_browser .column_pane_side {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-2-5);
+}
+
+.column_browser .column_pane_loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.column_browser .column_pane_loading .loader {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+/* Side rows: icon, name and a chevron for folders. Clickable, so a transparent border reserves
+   the frame that hover and the open step reveal. */
+.column_browser .column_row {
+  width: 100%;
+  flex-shrink: 0;
+  height: var(--size-column-row);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  background-color: transparent;
+  border: var(--border-width-default) solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  text-align: left;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    background-color 0.1s ease-in-out,
+    border-color 0.1s ease-in-out;
+}
+
+.column_browser .column_row.hidden {
+  opacity: var(--opacity-hidden-entry);
+}
+
+.column_browser .column_row:hover {
+  background-color: var(--color-overlay-hover);
+  border-color: var(--color-border-soft);
+}
+
+/* The folder this column leads to (the next column): Finder's grey "path" highlight. */
+.column_browser .column_row.open {
+  background-color: var(--color-selection-background);
+  border-color: var(--color-selection-border);
+}
+
+.column_browser .column_row .icon {
+  width: var(--size-column-icon);
+  height: var(--size-column-icon);
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.column_browser .column_row .icon svg {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-muted);
+}
+
+.column_browser .column_row .icon.is_dir svg {
+  color: var(--color-accent);
+}
+
+.column_browser .column_row_name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Folder chevron, drawn with two borders (no glyphs in markup); shared with the active column. */
+.column_browser .column_row_chevron,
+.directory_page .column_browser .list .dir_entry_item:has(.icon.is_dir)::after {
+  content: "";
+  flex-shrink: 0;
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  margin-right: var(--space-1);
+  border-top: var(--border-width-default) solid var(--color-text-muted);
+  border-right: var(--border-width-default) solid var(--color-text-muted);
+  transform: rotate(45deg);
+}
+
+/* The active column is the regular list, trimmed to the name: no metadata columns, and its rows
+   lay out as name + chevron. Selectors carry .directory_page to outrank the list rules. */
+.directory_page .column_browser .list .dir_entry_item {
+  height: var(--size-column-row);
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0 var(--space-2);
+}
+
+.directory_page .column_browser .list .dir_entry_item .icon {
+  width: var(--size-column-icon);
+  height: var(--size-column-icon);
+}
+
+.directory_page .column_browser .list .dir_entry_item .icon svg {
+  font-size: var(--font-size-xl);
+}
+
+.directory_page .column_browser .list .dir_entry_item .date_modified,
+.directory_page .column_browser .list .dir_entry_item .date_created,
+.directory_page .column_browser .list .dir_entry_item .size,
+.directory_page .column_browser .list .dir_entry_item .kind {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column_browser .column_row {
+    transition: none;
+  }
+}

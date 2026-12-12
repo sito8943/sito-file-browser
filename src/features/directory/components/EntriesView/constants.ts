@@ -10,3 +10,8 @@ export const RENDER_BATCH_SIZE = 80;
 // Start growing the rendered slice this far before the sentinel reaches the viewport, so new
 // rows are ready before they're scrolled into view.
 export const RENDER_PREFETCH_PX = 800;
+
+// The element that scrolls the listing: the active column in column view, otherwise the whole
+// entries area. closest() picks the nearest, so the column wins when both are ancestors.
+export const ENTRIES_SCROLL_SELECTOR =
+  ".column_pane_active, .directory_content";

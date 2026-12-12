@@ -6,7 +6,12 @@ import { useTags } from "@/shared/providers/TagsProvider";
 import { useSettings } from "@/features/settings";
 import { DirEntryItem } from "../DirEntry";
 
-import { NO_TAGS, RENDER_BATCH_SIZE, RENDER_PREFETCH_PX } from "./constants";
+import {
+  ENTRIES_SCROLL_SELECTOR,
+  NO_TAGS,
+  RENDER_BATCH_SIZE,
+  RENDER_PREFETCH_PX,
+} from "./constants";
 import type { EntriesViewProps } from "./types";
 
 // Renders the entries grid/list. The container owns selection, rename and the context-menu
@@ -57,8 +62,9 @@ const EntriesView = ({
   useEffect(() => {
     if (!scrollRestoreReady) return;
     if (restoredScrollKeyRef.current === scrollRestoreKey) return;
-    const container =
-      viewRef.current?.closest<HTMLElement>(".directory_content");
+    const container = viewRef.current?.closest<HTMLElement>(
+      ENTRIES_SCROLL_SELECTOR,
+    );
     if (!container) return;
     const maxScrollTop = Math.max(
       0,

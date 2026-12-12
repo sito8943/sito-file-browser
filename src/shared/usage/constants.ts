@@ -102,6 +102,9 @@ export const USAGE_EVENT = {
     COLUMNS: "columns.toggle",
     GRID: "view.grid",
     LIST: "view.list",
+    COLUMN: "view.column",
+    // A click in a column-view side pane (an ancestor or the trailing preview column).
+    COLUMN_NAVIGATE: "view.column.navigate",
     ZOOM: "zoom.directory",
   },
   SIDEBAR: {

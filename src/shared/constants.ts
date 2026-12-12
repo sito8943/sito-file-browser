@@ -30,6 +30,9 @@ export const SVG_FORMAT = "svg";
 export const VIEW_MODE = {
   GRID: "grid",
   LIST: "list",
+  // Finder-style column (Miller) view: the ancestors of the current folder side by side, the
+  // current folder as the active column and the selected folder's contents as a trailing column.
+  COLUMN: "column",
 } as const;
 
 // Sentinel "path" for the Finder-style Recents view. Not a real directory — the directory loader

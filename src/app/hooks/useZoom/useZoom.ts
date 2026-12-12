@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { FileSystemManager } from "@/shared/managers/FileSystemManager";
-import { ZOOM_DEFAULT, ZOOM_STEP, type ViewMode } from "@/shared/constants";
+import {
+  VIEW_MODE,
+  ZOOM_DEFAULT,
+  ZOOM_STEP,
+  type ViewMode,
+} from "@/shared/constants";
 import { USAGE_EVENT, useTrackBurst } from "@/shared/usage";
 
 import { clampZoom } from "./utils";
@@ -14,9 +19,12 @@ import { clampZoom } from "./utils";
 export const useZoom = (
   fs: FileSystemManager,
   path: string,
-  view: ViewMode,
+  viewMode: ViewMode,
   defaultZoom: number,
 ) => {
+  // Column view is made of list rows, so it shares the folder's list zoom instead of getting a
+  // third value the backend doesn't store (non-list views would otherwise read the grid zoom).
+  const view = viewMode === VIEW_MODE.COLUMN ? VIEW_MODE.LIST : viewMode;
   const [zoom, setZoom] = useState<number>(ZOOM_DEFAULT);
   // Once per burst: a pinch or slider drag sends many zoom steps for one use of the feature.
   const countZoom = useTrackBurst(USAGE_EVENT.VIEW.ZOOM);
