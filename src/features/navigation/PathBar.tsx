@@ -204,25 +204,29 @@ const PathBar = () => {
       {/* Search-result filters live just left of the view toggle, only while a search is active. */}
       {search.trim().length > 0 && <SearchFilters />}
 
-      {settings.showToolbarViews &&
-        VIEW_OPTIONS.map(({ value, icon, label }) => (
-          <IconButton
-            key={value}
-            icon={icon}
-            onClick={() => chooseView(value)}
-            variant={ICON_BUTTON_VARIANT.BOXED}
-            size={ICON_BUTTON_SIZE.LG}
-            tooltip={label()}
-            hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_VIEW])}
-            aria-label={label()}
-            aria-pressed={view === value}
-            className={classNames(
-              "shadow",
-              "view_toggle",
-              view === value && "active",
-            )}
-          />
-        ))}
+      {/* One group: the mac style draws it as a single segmented pill (PathBar.css). */}
+      {settings.showToolbarViews && (
+        <div className="view_toggles">
+          {VIEW_OPTIONS.map(({ value, icon, label }) => (
+            <IconButton
+              key={value}
+              icon={icon}
+              onClick={() => chooseView(value)}
+              variant={ICON_BUTTON_VARIANT.BOXED}
+              size={ICON_BUTTON_SIZE.LG}
+              tooltip={label()}
+              hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_VIEW])}
+              aria-label={label()}
+              aria-pressed={view === value}
+              className={classNames(
+                "shadow",
+                "view_toggle",
+                view === value && "active",
+              )}
+            />
+          ))}
+        </div>
+      )}
 
       {settings.showToolbarInfo && (
         <IconButton

@@ -32,6 +32,8 @@ import {
 } from "../../actions";
 
 import QuickActionMenu from "./QuickActionMenu";
+import type { QuickActionItem } from "./types";
+import { groupQuickActions } from "./utils";
 
 import "@/styles/components/QuickActions.css";
 
@@ -157,82 +159,93 @@ const QuickActions = () => {
 
   if (path === "") return null;
 
-  const customActionButtons = resolveCustomActions(layout, {
+  const customActionItems: QuickActionItem[] = resolveCustomActions(layout, {
     isCurrentDirectory,
     inTrash,
     elementType,
     extension: fileExtension,
     elementId,
-  }).map((action) => (
-    <IconButton
-      key={`custom-${action.id}`}
-      icon={customActionIcon(action.icon)}
-      tooltip={action.label}
-      onClick={() => {
-        track(USAGE_EVENT.FILES.CUSTOM_ACTION_RUN);
-        void fs.runContextAction(action.id, elementId, ctx.targets);
-      }}
-    />
-  ));
+  }).map((action) => ({
+    key: `custom-${action.id}`,
+    node: (
+      <IconButton
+        key={`custom-${action.id}`}
+        icon={customActionIcon(action.icon)}
+        tooltip={action.label}
+        onClick={() => {
+          track(USAGE_EVENT.FILES.CUSTOM_ACTION_RUN);
+          void fs.runContextAction(action.id, elementId, ctx.targets);
+        }}
+      />
+    ),
+  }));
+  // Custom actions form their own group, after Information (or at the end without it).
+  const customActionGroup: QuickActionItem[] =
+    customActionItems.length > 0 ? [null, ...customActionItems] : [];
 
-  const customActionGroup = customActionButtons.length > 0 && (
-    <>
-      {actionIds.length > 0 && (
-        <span
-          className="quick_action_separator"
-          role="separator"
-          aria-orientation="vertical"
+  // Every slot in display order (null = group break), then grouped between the breaks.
+  const items = actionIds.flatMap((id): QuickActionItem[] => {
+    if (id === ACTION_SEPARATOR) return [null];
+
+    const action = ENTRY_ACTIONS[id as EntryActionId];
+    if (!action) return [];
+    if (action.submenu)
+      return [
+        {
+          key: action.id,
+          node: <QuickActionMenu key={action.id} action={action} ctx={ctx} />,
+        },
+      ];
+    if (!action.run) return [];
+
+    const enabled = action.isEnabled ? action.isEnabled(ctx) : true;
+    const hotkey =
+      action.hotkey ??
+      (action.keymapAction
+        ? formatBinding(keymap[action.keymapAction])
+        : undefined);
+
+    const button: QuickActionItem = {
+      key: action.id,
+      node: (
+        <IconButton
+          key={action.id}
+          icon={resolveActionIcon(action, ctx)}
+          tooltip={action.label()}
+          hotkey={hotkey}
+          disabled={!enabled}
+          onClick={() => {
+            track(usageFeature(USAGE_PREFIX.ACTION, action.id));
+            void action.run?.(ctx);
+          }}
+          className={action.color ? `qa_${action.color}` : undefined}
         />
-      )}
-      {customActionButtons}
-    </>
-  );
+      ),
+    };
+    return id === ENTRY_ACTION.PROPERTIES
+      ? [button, ...customActionGroup]
+      : [button];
+  });
+  // Custom actions remain available when the configured layout omits Information.
+  if (!actionIds.includes(ENTRY_ACTION.PROPERTIES))
+    items.push(...customActionGroup);
 
   return (
     <div className="quick_actions">
-      {actionIds.map((id, index) => {
-        if (id === ACTION_SEPARATOR)
-          return (
+      {/* Sito: groups are display:contents, so only the separators show. Mac style: each group is
+          one shared pill and the separators are hidden (QuickActions.css). */}
+      {groupQuickActions(items).map((group, index) => (
+        <Fragment key={group.key}>
+          {index > 0 && (
             <span
               className="quick_action_separator"
               role="separator"
               aria-orientation="vertical"
-              key={`separator-${index}`}
             />
-          );
-
-        const action = ENTRY_ACTIONS[id as EntryActionId];
-        if (!action) return null;
-        if (action.submenu)
-          return <QuickActionMenu key={action.id} action={action} ctx={ctx} />;
-        if (!action.run) return null;
-
-        const enabled = action.isEnabled ? action.isEnabled(ctx) : true;
-        const hotkey =
-          action.hotkey ??
-          (action.keymapAction
-            ? formatBinding(keymap[action.keymapAction])
-            : undefined);
-
-        return (
-          <Fragment key={action.id}>
-            <IconButton
-              icon={resolveActionIcon(action, ctx)}
-              tooltip={action.label()}
-              hotkey={hotkey}
-              disabled={!enabled}
-              onClick={() => {
-                track(usageFeature(USAGE_PREFIX.ACTION, action.id));
-                void action.run?.(ctx);
-              }}
-              className={action.color ? `qa_${action.color}` : undefined}
-            />
-            {id === ENTRY_ACTION.PROPERTIES && customActionGroup}
-          </Fragment>
-        );
-      })}
-      {/* Custom actions remain available when the configured layout omits Information. */}
-      {!actionIds.includes(ENTRY_ACTION.PROPERTIES) && customActionGroup}
+          )}
+          <div className="quick_action_group">{group.nodes}</div>
+        </Fragment>
+      ))}
       <div className="quick_sort">
         <QuickActionMenu
           action={sortAction}
