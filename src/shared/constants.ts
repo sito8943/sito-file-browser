@@ -152,6 +152,9 @@ export const DEFAULT_THEME: Theme = THEME.SYSTEM;
 // Accent colour drives focus rings, links and interactive highlights. Values double as
 // the data-accent attribute on <html> and select the matching palette in theme.css (keep in sync).
 export const ACCENT = {
+  // macOS only: follow the accent picked in System Settings (WebKit's -apple-system-control-accent,
+  // live). Off macOS it falls back to BLUE (see useAccent).
+  SYSTEM: "system",
   BLUE: "blue",
   NAVY: "navy",
   RED: "red",
@@ -161,9 +164,13 @@ export const ACCENT = {
 
 export type Accent = (typeof ACCENT)[keyof typeof ACCENT];
 
-// Ordered for the settings swatch row. `rgb` mirrors --color-accent-rgb in theme.css so the
-// preview swatches match the live tokens without re-reading CSS.
-export const ACCENTS: readonly { value: Accent; rgb: string }[] = [
+// A settings swatch. `rgb` mirrors --color-accent-rgb in theme.css so the preview swatches match the
+// live tokens without re-reading CSS; null for SYSTEM, whose colour only the OS knows (the swatch
+// paints the system keyword in CSS instead).
+export type AccentSwatch = { value: Accent; rgb: string | null };
+
+// Ordered for the settings swatch row (fixed palette, every platform).
+export const ACCENTS: readonly AccentSwatch[] = [
   { value: ACCENT.BLUE, rgb: "59, 130, 246" },
   { value: ACCENT.NAVY, rgb: "42, 94, 168" },
   { value: ACCENT.RED, rgb: "224, 74, 80" },
@@ -171,8 +178,80 @@ export const ACCENTS: readonly { value: Accent; rgb: string }[] = [
   { value: ACCENT.GOLD, rgb: "201, 144, 43" },
 ];
 
+// macOS swatch row: the system accent first, then the fixed palette.
+export const MAC_ACCENTS: readonly AccentSwatch[] = [
+  { value: ACCENT.SYSTEM, rgb: null },
+  ...ACCENTS,
+];
+
 // Default: the palette's blue accent.
 export const DEFAULT_ACCENT: Accent = ACCENT.BLUE;
+
+// Interface style. SITO is the app's own look on every OS; NATIVE follows the host OS's design
+// language (macOS only for now: system font and AppKit-style selection — see the data-style="mac"
+// block in theme.css). Features are identical in both; only tokens change. The accent stays its own
+// setting (ACCENT.SYSTEM follows the macOS accent).
+export const UI_STYLE = {
+  SITO: "sito",
+  NATIVE: "native",
+} as const;
+
+export type UiStyle = (typeof UI_STYLE)[keyof typeof UI_STYLE];
+
+// Value of the data-style attribute on <html> per resolved native platform (see useUiStyle).
+export const UI_STYLE_ATTRIBUTE = {
+  MAC: "mac",
+} as const;
+
+// Default: the app's own look (preserves the current appearance on upgrade).
+export const DEFAULT_UI_STYLE: UiStyle = UI_STYLE.SITO;
+
+// macOS sidebar sizes (NSTableViewDefaultSizeMode), mirrored on <html> as data-sidebar-size in the
+// native style so theme.css sizes sidebar rows like Finder. Values match functions/system.rs.
+export const SIDEBAR_SIZE = {
+  SMALL: "small",
+  MEDIUM: "medium",
+  LARGE: "large",
+} as const;
+
+export type SidebarSize = (typeof SIDEBAR_SIZE)[keyof typeof SIDEBAR_SIZE];
+
+// macOS system icon keys (native style): SF Symbols for interface glyphs, Finder icons for entries.
+// Prefixes mirror the key grammar in functions/system_icons.rs (keep in sync).
+export const SYSTEM_ICON_KEY = {
+  SYMBOL: "symbol:",
+  TYPE: "type:",
+  PATH: "path:",
+} as const;
+
+// Uniform types for Finder's generic folder and generic document (no extension) icons.
+export const SYSTEM_ICON_FOLDER_TYPE = "public.folder";
+export const SYSTEM_ICON_DOCUMENT_TYPE = "public.data";
+
+// Rendered edge in px. Symbols are masks drawn at text size, so 64 stays crisp at 2x up to 32px;
+// entry icons cover the largest grid tile at 2x.
+export const SYSTEM_SYMBOL_SIZE = 64;
+export const SYSTEM_ENTRY_ICON_SIZE = 256;
+
+// Folder extensions macOS shows as a single item with its own icon (an app, a library…), so their
+// Finder icon is fetched per item instead of the generic folder.
+export const SYSTEM_ICON_BUNDLE_EXTENSIONS: ReadonlySet<string> = new Set([
+  "app",
+  "bundle",
+  "framework",
+  "plugin",
+  "prefpane",
+  "appex",
+  "photoslibrary",
+  "musiclibrary",
+  "tvlibrary",
+  "rtfd",
+]);
+
+// Local folders up to this depth (/Users/me/Documents = 3) get their own Finder icon: it covers the
+// special home and system folders (Desktop, Downloads, Applications, …) without rendering one icon
+// per ordinary folder.
+export const SYSTEM_ICON_SPECIAL_FOLDER_DEPTH = 3;
 
 // What dragging entries onto a folder does: MOVE them there, or COPY them there.
 export const DRAG_DROP_ACTION = {
@@ -220,6 +299,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showHidden: false,
   theme: DEFAULT_THEME,
   accentColor: DEFAULT_ACCENT,
+  uiStyle: DEFAULT_UI_STYLE,
   defaultZoom: ZOOM_DEFAULT,
   gridIconSize: DEFAULT_GRID_ICON_SIZE,
   zoomWithModifierWheel: true,
@@ -250,6 +330,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showSystemStats: false,
   showFolderSizes: false,
   showVolumeSize: false,
+  showToolbarNavigation: true,
+  showToolbarHome: true,
+  showToolbarViews: true,
+  showToolbarInfo: true,
   sizeIgnores: isMacPlatform() ? [...MACOS_SIZE_IGNORES] : [],
   fileTypeExtensions: structuredClone(DEFAULT_FILE_TYPE_EXTENSIONS),
   quickLookThumbnailExtensions: [],

@@ -44,3 +44,48 @@
 .QuickBar .quick_actions .qa_danger svg {
   color: var(--color-danger);
 }
+
+/* A run of actions between separators. No box of its own in Sito's style (the row's gap applies). */
+.QuickBar .quick_actions .quick_action_group {
+  display: contents;
+}
+
+/* Native macOS style: the QuickBar loses its fill (--color-toolbar-background). Like Finder, each
+   group of actions shares one flat surface (no edge or shadow) and the separators give way to
+   spacing; the sort menu is its own surface. */
+:root[data-style="mac"] .QuickBar .quick_actions {
+  gap: var(--space-2);
+}
+
+:root[data-style="mac"] .QuickBar .quick_actions .quick_action_separator {
+  display: none;
+}
+
+:root[data-style="mac"] .QuickBar .quick_actions .quick_action_group {
+  display: flex;
+  align-items: center;
+  background-color: var(--color-toolbar-control);
+  border-radius: var(--radius-toolbar-control);
+}
+
+:root[data-style="mac"]
+  .QuickBar
+  .quick_actions
+  .quick_sort
+  .quick_action_menu_label {
+  background-color: var(--color-toolbar-control);
+  border-radius: var(--radius-toolbar-control);
+}
+
+:root[data-style="mac"] .QuickBar .Button.IconButton,
+:root[data-style="mac"] .QuickBar .quick_actions .quick_action_menu_label {
+  border-radius: var(--radius-toolbar-control);
+}
+
+:root[data-style="mac"] .QuickBar .Button.IconButton:hover:not(:disabled),
+:root[data-style="mac"]
+  .QuickBar
+  .quick_actions
+  .quick_action_menu_label:hover {
+  background-color: var(--color-toolbar-control-hover);
+}

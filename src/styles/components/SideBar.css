@@ -15,15 +15,16 @@
    z-index sits above a dragged group (SidebarSection.dragging, z-index 2) so groups slide under. */
 .SideBar .sidebar_header {
   position: sticky;
-  /* Pin flush to the true top: the scroll container has padding-top (space-4), so top:0 would pin
+  /* Pin flush to the true top: the scroll container has padding-top (--size-sidebar-top-inset), so top:0 would pin
      the header BELOW it, letting scrolled content show in that band. Offsetting top by the negative
      padding pins it at viewport 0; the negative margins pull the header out over the container's
      padding so it spans full width, and its own padding re-adds the inset. */
-  top: calc(-1 * var(--space-4));
+  top: calc(-1 * var(--size-sidebar-top-inset));
   z-index: 3;
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0
+  margin: calc(-1 * var(--size-sidebar-top-inset)) calc(-1 * var(--space-4)) 0
     calc(-1 * var(--space-2));
-  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-2);
+  padding: var(--size-sidebar-top-inset) var(--space-4) var(--space-4)
+    var(--space-2);
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
@@ -53,7 +54,7 @@
 .SideBar.collapsed section .section_content .folder_item,
 .SideBar.collapsed section .section_content .drive_item {
   justify-content: center;
-  padding: var(--space-2-5) var(--space-0);
+  padding: var(--size-sidebar-item-padding-y) var(--space-0);
   height: var(--size-sidebar-item);
 }
 
@@ -73,7 +74,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: var(--space-2-5);
-  padding: var(--space-2-5);
+  padding: var(--size-sidebar-item-padding-y) var(--space-2-5);
   transition: all 0.2s ease-in-out;
 }
 
@@ -120,7 +121,7 @@
 }
 
 .SideBar section .section_content .folder_item svg {
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-sidebar-icon);
   color: var(--color-text-tertiary);
   transition: all 0.2s ease-in-out;
 }
@@ -150,7 +151,7 @@
 
 .SideBar section .section_content .folder_item p {
   min-width: 0;
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-sidebar-item);
   font-weight: 400;
   color: var(--color-text-tertiary);
   user-select: none;
@@ -230,7 +231,7 @@
 }
 
 .SideBar section .section_content .drive_item svg {
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-sidebar-icon);
   color: var(--color-text-tertiary);
   transition: all 0.2s ease-in-out;
 }

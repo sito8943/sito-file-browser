@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 
 import Button from "@/shared/components/elements/Button";
 import { classNames } from "@/shared/utils";
-import { ACCENTS } from "@/shared/constants";
+import { ACCENTS, MAC_ACCENTS } from "@/shared/constants";
+import { isMacPlatform } from "@/shared/keymap";
 import { t } from "@/lang";
 
 import type { CustomControlProps } from "../../../schema";
@@ -10,14 +11,15 @@ import type { CustomControlProps } from "../../../schema";
 // Accent picker: a row of colour swatches. Selecting one writes accentColor immediately, so the
 // whole app recolours live (useAccent flips data-accent on <html>) — the running UI *is* the
 // preview. The active swatch carries a ring; the CSS derives each swatch fill from its --swatch
-// RGB triple (mirrors theme.css) so the dots match the live tokens.
+// RGB triple (mirrors theme.css) so the dots match the live tokens. On macOS the row starts with the
+// System swatch, painted with the OS accent itself (no triple — see .settings_accent.system).
 const AccentControl = ({ settings, update }: CustomControlProps) => (
   <div
     className="settings_accents"
     role="radiogroup"
     aria-label={t.settings.accent}
   >
-    {ACCENTS.map(({ value, rgb }) => {
+    {(isMacPlatform() ? MAC_ACCENTS : ACCENTS).map(({ value, rgb }) => {
       const active = settings.accentColor === value;
       const name = t.settings.accents[value];
       return (
@@ -29,8 +31,14 @@ const AccentControl = ({ settings, update }: CustomControlProps) => (
           aria-checked={active}
           aria-label={name}
           title={name}
-          className={classNames("settings_accent", active && "active")}
-          style={{ "--swatch": rgb } as CSSProperties}
+          className={classNames(
+            "settings_accent",
+            rgb === null && "system",
+            active && "active",
+          )}
+          style={
+            rgb === null ? undefined : ({ "--swatch": rgb } as CSSProperties)
+          }
           onClick={() => update({ accentColor: value })}
         />
       );

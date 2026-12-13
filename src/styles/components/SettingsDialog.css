@@ -259,6 +259,17 @@
   transition: transform 0.08s ease;
 }
 
+/* macOS System accent swatch: painted with the live OS accent; neutral where the keyword is unknown. */
+.settings_modal .settings_accent.system {
+  background-color: var(--color-text-muted);
+}
+
+@supports (color: -apple-system-control-accent) {
+  .settings_modal .settings_accent.system {
+    background-color: -apple-system-control-accent;
+  }
+}
+
 .settings_modal .settings_accent:hover {
   transform: scale(1.15);
 }

@@ -50,7 +50,9 @@ export const persistConsent = (
 };
 
 // Counts `feature` after `handler` runs, unless it declined the key (returned false) so the
-// dispatcher falls through to another handler — that one is the feature actually used.
+// dispatcher falls through to another handler — that one is the feature actually used. Synthetic
+// events (the macOS menu bar replays an action's shortcut) are not keypresses: their caller counts
+// them under its own prefix.
 export const withUsage =
   (
     handler: HotkeyHandler,
@@ -59,6 +61,6 @@ export const withUsage =
   ): HotkeyHandler =>
   (event) => {
     const result = handler(event);
-    if (result !== false) track(feature);
+    if (result !== false && event.isTrusted) track(feature);
     return result;
   };

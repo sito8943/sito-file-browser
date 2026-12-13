@@ -16,6 +16,7 @@ export type { KeymapAction } from "./constants";
 export type { HotkeyScope } from "./scopes";
 export type {
   KeyBinding,
+  BindingOrList,
   Keymap,
   HotkeyEntry,
   HotkeyHandler,

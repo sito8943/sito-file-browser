@@ -103,3 +103,86 @@ pub async fn open_system_monitor() -> Result<(), String> {
     .await
     .map_err(|error| error.to_string())?
 }
+
+// Sidebar row size names shared with the frontend (data-sidebar-size, see useSidebarSize).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const SIDEBAR_SIZE_SMALL: &str = "small";
+const SIDEBAR_SIZE_MEDIUM: &str = "medium";
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const SIDEBAR_SIZE_LARGE: &str = "large";
+
+// macOS stores System Settings › Appearance › Sidebar icon size in the global defaults domain:
+// 1 small, 2 medium, 3 large. Unset means medium (the system default).
+#[cfg(target_os = "macos")]
+const SIDEBAR_SIZE_DEFAULTS_KEY: &str = "NSTableViewDefaultSizeMode";
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn sidebar_size_from_mode(mode: &str) -> &'static str {
+    match mode.trim() {
+        "1" => SIDEBAR_SIZE_SMALL,
+        "3" => SIDEBAR_SIZE_LARGE,
+        _ => SIDEBAR_SIZE_MEDIUM,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn read_sidebar_size() -> &'static str {
+    Command::new("/usr/bin/defaults")
+        .args(["read", "-g", SIDEBAR_SIZE_DEFAULTS_KEY])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| sidebar_size_from_mode(&String::from_utf8_lossy(&output.stdout)))
+        .unwrap_or(SIDEBAR_SIZE_MEDIUM)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn read_sidebar_size() -> &'static str {
+    SIDEBAR_SIZE_MEDIUM
+}
+
+// The user's macOS sidebar size ("small" | "medium" | "large"), so the native style sizes sidebar
+// rows like Finder (HIG: sidebar row height, text and glyph follow that setting). Always "medium"
+// off macOS. Runs off the UI thread since it spawns `defaults`.
+#[tauri::command]
+pub async fn get_sidebar_size() -> String {
+    tauri::async_runtime::spawn_blocking(read_sidebar_size)
+        .await
+        .unwrap_or(SIDEBAR_SIZE_MEDIUM)
+        .to_string()
+}
+
+// Whether macOS Accessibility › Display › Reduce transparency is on. WebKit doesn't expose it to
+// CSS reliably, so the frontend asks (see useReduceTransparency) and swaps blur and translucent
+// surfaces for solid ones. Sync command: runs on the main thread, where AppKit expects it.
+#[tauri::command]
+pub fn get_reduce_transparency() -> bool {
+    reduce_transparency()
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unused_unsafe)] // Whether objc2 marks this getter unsafe varies between versions.
+fn reduce_transparency() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    unsafe {
+        NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn reduce_transparency() -> bool {
+    false
+}
+
+#[cfg(test)]
+mod sidebar_size_tests {
+    use super::*;
+
+    #[test]
+    fn maps_defaults_modes() {
+        assert_eq!(sidebar_size_from_mode("1\n"), SIDEBAR_SIZE_SMALL);
+        assert_eq!(sidebar_size_from_mode("2\n"), SIDEBAR_SIZE_MEDIUM);
+        assert_eq!(sidebar_size_from_mode("3"), SIDEBAR_SIZE_LARGE);
+        assert_eq!(sidebar_size_from_mode(""), SIDEBAR_SIZE_MEDIUM);
+    }
+}

@@ -66,6 +66,7 @@ Existing registries — extend them, don't bypass them:
 | Context-menu / quick-bar actions               | `features/directory/actions/`, `shared/contextActions/` | Entry menus, Quick Bar                                 |
 | Sidebar groups (`SIDEBAR_GROUP`, `GROUP_META`) | `features/sidebar/constants.ts`                         | Sidebar sections                                       |
 | `KEYMAP_ACTION`                                | `shared/keymap/constants.ts`                            | Rebindable hotkeys                                     |
+| `MENU_BAR_SECTIONS`                            | `features/menuBar/sections.ts`                          | macOS menu bar (replays keymap actions)                |
 
 Rules:
 

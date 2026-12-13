@@ -7,7 +7,7 @@
   align-items: center;
   gap: var(--space-2-5);
   padding: var(--space-2);
-  background-color: var(--color-overlay-soft);
+  background-color: var(--color-toolbar-background);
   border-radius: var(--radius-md);
 }
 
@@ -68,8 +68,8 @@
   background-color: var(--color-surface-input);
   border: var(--border-width-default) solid var(--color-border-faint);
   color: var(--color-text-primary);
-  border-radius: var(--radius-sm);
-  font-family: "Inter", sans-serif;
+  border-radius: var(--radius-toolbar-control);
+  font-family: var(--font-family-base);
   font-size: var(--font-size-base);
   font-weight: 400;
   transition: all 0.2s ease-in-out;
@@ -91,7 +91,55 @@
   background-color: var(--color-surface-input);
   border: var(--border-width-default) solid var(--color-border-faint);
   color: var(--color-text-secondary);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-toolbar-control);
   font-size: var(--font-size-base);
   user-select: none;
+}
+
+/* The view buttons form one group: no box of its own in Sito's style (the bar's gap applies). */
+.PathBar .view_toggles {
+  display: contents;
+}
+
+/* Native macOS style: like Finder, the toolbar has no bar of its own (--color-toolbar-background is
+   transparent) and controls are flat — no edge or shadow. A lone button is its own surface; a group
+   (Back/Forward/Up, the view buttons) shares one surface and its buttons are transparent inside it,
+   with the selected one filled. */
+:root[data-style="mac"] .PathBar .Button.IconButton.boxed {
+  background-color: var(--color-toolbar-control);
+  border-color: transparent;
+  border-radius: var(--radius-toolbar-control);
+  box-shadow: none;
+}
+
+/* Grouped buttons keep their own rounded corners (Sito squares the inner edges of the group). */
+:root[data-style="mac"] .PathBar .controls .Tooltip .IconButton {
+  border-radius: var(--radius-toolbar-control);
+}
+
+:root[data-style="mac"] .PathBar .controls,
+:root[data-style="mac"] .PathBar .view_toggles {
+  display: flex;
+  align-items: center;
+  background-color: var(--color-toolbar-control);
+  border-radius: var(--radius-toolbar-control);
+}
+
+:root[data-style="mac"] .PathBar .controls .Button.IconButton.boxed,
+:root[data-style="mac"] .PathBar .view_toggles .Button.IconButton.boxed {
+  background-color: transparent;
+}
+
+:root[data-style="mac"] .PathBar .Button.IconButton.boxed:hover:not(:disabled) {
+  background-color: var(--color-toolbar-control-hover);
+  border-color: transparent;
+}
+
+:root[data-style="mac"] .PathBar .info_toggle.active .Button.IconButton.boxed,
+:root[data-style="mac"]
+  .PathBar
+  .view_toggles
+  .view_toggle.active
+  .Button.IconButton.boxed {
+  background-color: var(--color-toolbar-control-active);
 }

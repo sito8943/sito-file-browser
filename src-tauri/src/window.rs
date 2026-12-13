@@ -165,6 +165,60 @@ pub fn focus_or_create_window(app: &AppHandle) -> Option<WebviewWindow> {
     Some(window)
 }
 
+// Native macOS chrome for the "native" interface style (see useNativeChrome): the title bar becomes
+// an overlay with its title hidden, so the tab bar takes its place as in Finder (the traffic lights
+// stay system-drawn — HIG: never replicate window controls), and the transparent window gets the
+// Sidebar vibrancy material, which follows the window's key state. `enabled: false` restores the
+// standard title bar and drops the material. Applies to the calling window only; no-op elsewhere.
+#[tauri::command]
+pub fn set_native_chrome(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::window::{Effect, EffectState, EffectsBuilder};
+        use tauri::TitleBarStyle;
+
+        let style = if enabled {
+            TitleBarStyle::Overlay
+        } else {
+            TitleBarStyle::Visible
+        };
+        window
+            .set_title_bar_style(style)
+            .map_err(|e| e.to_string())?;
+
+        let effects = enabled.then(|| {
+            EffectsBuilder::new()
+                .effect(Effect::Sidebar)
+                .state(EffectState::FollowsWindowActiveState)
+                .build()
+        });
+        window.set_effects(effects).map_err(|e| e.to_string())?;
+
+        // Tauri has no runtime setter for the title visibility; AppKit calls must run on the main
+        // thread, so the raw NSWindow pointer is carried across as an integer.
+        let ns_window = window.ns_window().map_err(|e| e.to_string())? as usize;
+        window
+            .run_on_main_thread(move || {
+                use objc2_app_kit::{NSWindow, NSWindowTitleVisibility};
+                let visibility = if enabled {
+                    NSWindowTitleVisibility::Hidden
+                } else {
+                    NSWindowTitleVisibility::Visible
+                };
+                // SAFETY: the pointer comes from the live window that invoked this command, and
+                // the closure runs on the main thread, where AppKit owns that NSWindow.
+                unsafe {
+                    let ns_window = &*(ns_window as *const NSWindow);
+                    ns_window.setTitleVisibility(visibility);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, enabled);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn open_new_window(app: AppHandle) -> Result<(), String> {
     create_window(&app, None)

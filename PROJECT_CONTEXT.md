@@ -51,6 +51,18 @@ authorizes execution.
 - one non-trivial hook/component per file with sibling `types.ts`, `constants.ts`, or `utils.ts`;
 - centralized route constants, typed models, i18n, and semantic constants;
 - component CSS mirrors the component tree and uses tokens from `src/styles/theme.css`.
+- interface style (`uiStyle`: Sito or native macOS) is token-driven: `useUiStyle` sets
+  `data-style="mac"` and `theme.css` re-points tokens; `useNativeChrome` + `set_native_chrome`
+  (window.rs) switch the overlay title bar and sidebar vibrancy; `SystemIconsProvider` +
+  `get_system_icon` (functions/system_icons.rs) swap Font Awesome for SF Symbols (`Icon`, via
+  `SF_SYMBOLS`) and Finder icons (`EntryIcon`), falling back to Font Awesome.
+  Native style also follows the macOS sidebar size (`useSidebarSize` + `get_sidebar_size` →
+  `data-sidebar-size`) and stripes list rows (`--color-entry-row-alternate`). In both styles,
+  `useReduceTransparency` + `get_reduce_transparency` set `data-reduce-transparency` (solid
+  surfaces, no blur).
+- macOS menu bar: `features/menuBar` builds it from `MENU_BAR_SECTIONS` with the Tauri JS menu API;
+  our items have no accelerators and replay the action's live shortcut as a synthetic keydown, so
+  the hotkey resolver (scopes, modals, rebinding) decides what runs. Counted as `menu_bar.*`.
 
 ## Runtime composition
 

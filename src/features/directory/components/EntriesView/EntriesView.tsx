@@ -169,6 +169,7 @@ const EntriesView = ({
             id={entry.path}
             selected={selectedIDs.includes(entry.path)}
             cut={cutPaths.has(entry.path)}
+            alternate={index % 2 === 1}
             focused={focused}
             tabbable={focused || (!hasFocused && index === 0)}
             onSelect={onSelect}

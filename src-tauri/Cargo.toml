@@ -1,6 +1,6 @@
 [package]
 name = "sito-file-browser"
-version = "0.23.0"
+version = "0.24.0"
 # Two binaries live here (the GUI app + the `sfb` CLI). `cargo run` / `tauri dev` need to know
 # which one is the default; the GUI app is it.
 default-run = "sito-file-browser"
@@ -102,7 +102,7 @@ xattr = "1"
 plist = "1"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSArray"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSPasteboard", "NSPasteboardItem", "NSWorkspace", "NSImage"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSPasteboard", "NSPasteboardItem", "NSWorkspace", "NSImage", "NSWindow"] }
 
 # OS credential store on Windows/Linux for the remote-control secrets (device private key, sito-auth
 # refresh token). SFTP secrets stay macOS-only (filesystem/sftp.rs is still cfg-gated); remote

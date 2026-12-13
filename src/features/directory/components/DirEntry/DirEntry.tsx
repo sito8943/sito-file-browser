@@ -35,6 +35,7 @@ const DirEntryItemComponent = ({
 
   selected,
   cut,
+  alternate,
   focused,
   tabbable,
   onSelect,
@@ -171,6 +172,7 @@ const DirEntryItemComponent = ({
           "dir_entry_item",
           selected && "selected",
           cut && "cut",
+          alternate && "alternate",
           isHidden && "hidden",
         )}
         id={id}
@@ -193,6 +195,7 @@ const DirEntryItemComponent = ({
 
         <div className="name">
           <EntryIcon
+            path={entry.path}
             colorfulFileTypes={colorfulFileTypes}
             isDir={entry.metadata.isDir}
             tags={tags}

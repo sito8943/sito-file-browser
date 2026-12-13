@@ -95,6 +95,7 @@ const ColumnPane = ({
                 }}
               >
                 <EntryIcon
+                  path={entry.path}
                   colorfulFileTypes={colorfulFileTypes}
                   isDir={entry.metadata.isDir}
                   tags={NO_TAGS}

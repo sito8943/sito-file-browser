@@ -9,7 +9,7 @@
   margin: var(--space-0);
   padding: var(--space-0);
   box-sizing: border-box;
-  font-family: "Inter", sans-serif;
+  font-family: var(--font-family-base);
 }
 
 body {
@@ -132,10 +132,15 @@ body.sidebar-resizing .App {
 .App > .AppContent {
   height: 100vh;
   overflow-x: hidden;
-  padding-top: var(--space-4);
+  padding-top: var(--size-content-top-inset);
   padding-left: var(--space-2);
   padding-right: var(--space-4);
   padding-bottom: var(--space-4);
+}
+
+/* The sidebar's own top inset clears the traffic lights under the mac overlay title bar. */
+.App > .SideBar {
+  padding-top: var(--size-sidebar-top-inset);
 }
 
 .AppContent {
@@ -199,4 +204,32 @@ body.sidebar-resizing .App {
     animation: none !important;
     transition: none !important;
   }
+
+  /* Reduce motion (macOS Accessibility): every other state change snaps instead of sliding or
+     fading. Looping indicators (spinners) keep their animation: they report progress. */
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Reduce transparency (see useReduceTransparency): no blur anywhere, and the user's sidebar,
+   context-menu and dialog alpha (set inline on <html>, .App and .SideBar, hence !important) go
+   fully opaque. */
+:root[data-reduce-transparency="true"] *,
+:root[data-reduce-transparency="true"] *::before,
+:root[data-reduce-transparency="true"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-reduce-transparency="true"],
+:root[data-reduce-transparency="true"] .App,
+:root[data-reduce-transparency="true"] .SideBar {
+  --sidebar-opacity: 1 !important;
+  --context-menu-opacity: 1 !important;
+  --dialog-opacity: 1 !important;
 }

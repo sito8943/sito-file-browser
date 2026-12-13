@@ -142,6 +142,8 @@ fn main() {
             functions::system::open_full_disk_access_settings,
             functions::system::open_storage_settings,
             functions::system::open_system_monitor,
+            functions::system::get_sidebar_size,
+            functions::system::get_reduce_transparency,
             functions::os_stats::get_system_stats,
             watcher::watch_directory,
             functions::keymap::get_keymap,
@@ -208,6 +210,8 @@ fn main() {
             window::open_path_in_new_window,
             window::open_preview_window,
             window::open_properties_window,
+            window::set_native_chrome,
+            functions::system_icons::get_system_icon,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
