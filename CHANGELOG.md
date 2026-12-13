@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.24.0]
+
+### Added
+
+- macOS interface style (Settings › Appearance › Style › macOS): the app follows Apple's design for macOS without losing any feature. System font, macOS light and dark colours, a System accent that follows your macOS accent colour, Finder-style selection (greys out when the window is in the background) and striped list rows (`de11a4b`)
+- macOS style window: the tabs sit in the title bar and the sidebar is translucent like Finder's (`de11a4b`)
+- macOS style icons: SF Symbols for buttons and Finder's own icons for files and folders, with Font Awesome as fallback (`de11a4b`)
+- macOS style context menus, toolbar (no bar background; flat buttons, related ones grouped on one surface like Finder's) and sidebar rows that follow System Settings › Appearance › Sidebar icon size (`de11a4b`, `f8d79c8`)
+- Menu bar on macOS: File, Edit, View, Go, Window and Help menus with the app's actions; they run the same way as their keyboard shortcuts (`de11a4b`)
+- Customizable toolbar: show or hide the navigation, Home, view and info buttons (Settings › Appearance › Toolbar); their shortcuts keep working (`de11a4b`)
+- Reduce Transparency (macOS Accessibility) makes menus, dialogs, toasts and the sidebar solid; Reduce Motion stops transitions (`de11a4b`)
+
 ## [0.23.0]
 
 ### Added
