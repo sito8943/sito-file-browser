@@ -119,3 +119,13 @@
     transform: translateX(275%);
   }
 }
+
+/* Windows 11 File Explorer style: a quiet status bar on the content layer — item and selection
+   counts in caption text, no divider (Explorer separates them with spacing only). */
+:root[data-style="windows"] .directory_page .status_bar {
+  margin-top: var(--space-0);
+  padding: var(--space-1) var(--space-3);
+  border-top: none;
+  font-size: var(--font-size-md);
+  color: var(--color-text-primary);
+}

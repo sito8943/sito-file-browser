@@ -77,6 +77,8 @@ export type EntryActionSubItem = {
   icon?: IconDefinition;
   checked?: boolean;
   isSeparator?: boolean;
+  // Shortcut glyph shown at the row's end (e.g. the zoom keys in the Windows View menu).
+  hotkey?: string;
   onClick?: () => void;
 };
 

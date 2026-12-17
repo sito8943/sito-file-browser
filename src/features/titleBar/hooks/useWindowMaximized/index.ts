@@ -1,0 +1,1 @@
+export { useWindowMaximized } from "./useWindowMaximized";

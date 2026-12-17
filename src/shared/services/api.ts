@@ -29,7 +29,8 @@ export type AppSettings = {
   // Accent hue driving selection/focus/links: "system" (macOS) | "blue" | "navy" | "red" | "teal" |
   // "gold" (see ACCENT).
   accentColor: string;
-  // Interface style: "sito" (app look) | "native" (follow the OS design; macOS only) (see UI_STYLE).
+  // Interface style: "sito" (app look) | "native" (follow the OS design: macOS or Windows) |
+  // "windows" (Windows 11 File Explorer look on any platform) (see UI_STYLE).
   uiStyle: string;
   defaultZoom: number;
   // Grid tile/icon size multiplier (1 = default tile), independent of the per-folder zoom.
@@ -690,19 +691,23 @@ export const clearRecentFolders = async (): Promise<void> =>
 export const openNewWindow = async (): Promise<void> =>
   await invoke("open_new_window");
 
-// Render (or reuse) a macOS system icon — `symbol:<sf-name>`, `type:<ext-or-uti>` or
-// `path:<absolute>` (see SYSTEM_ICON_KEY) — at `size` px and return the cached PNG's path. Rejects
-// off macOS or for an unknown symbol; callers keep their Font Awesome fallback.
+// Render (or reuse) a system icon — `symbol:<sf-name>` (macOS), `type:<ext-or-uti>` or
+// `path:<absolute>` (macOS Finder / Windows shell icons, see SYSTEM_ICON_KEY) — at `size` px and
+// return the cached PNG's path. Rejects on Linux or for an unknown symbol; callers keep their Font
+// Awesome fallback.
 export const getSystemIcon = async (
   key: string,
   size: number,
 ): Promise<string> => await invoke("get_system_icon", { key, size });
 
-// Switch the calling window's native macOS chrome for the native interface style: overlay title
-// bar (tabs take its place), hidden title, Sidebar vibrancy. `false` restores the standard bar. No-op
-// off macOS (see window.rs set_native_chrome).
-export const setNativeChrome = async (enabled: boolean): Promise<void> =>
-  await invoke("set_native_chrome", { enabled });
+// Switch the calling window's native chrome for the native interface style. macOS: overlay title
+// bar (tabs take its place), hidden title, Sidebar vibrancy. Windows: no system title bar (the app
+// draws tabs + caption buttons) over Mica Alt, tinted dark/light or following the system when
+// `dark` is null. `false` restores the standard bar. No-op on Linux (see window.rs).
+export const setNativeChrome = async (
+  enabled: boolean,
+  dark: boolean | null = null,
+): Promise<void> => await invoke("set_native_chrome", { enabled, dark });
 
 // The macOS sidebar size (System Settings › Appearance › Sidebar icon size) as one of
 // SIDEBAR_SIZE; always "medium" off macOS (see functions/system.rs get_sidebar_size).

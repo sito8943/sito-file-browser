@@ -30,3 +30,21 @@ export const TEXT_FILE_SUBMENU_KEY = "text_file";
 
 // Token in an action list that renders a divider between groups (not a real action).
 export const ACTION_SEPARATOR = "separator";
+
+// Windows 11 command strip: under the Windows look these actions leave the menu list and become the
+// icon buttons along the top of the menu, in File Explorer's order (Cut, Copy, Paste, Rename,
+// Delete). Only those the context offers and shows are drawn.
+export const COMMAND_STRIP_ACTIONS: readonly EntryActionId[] = [
+  ENTRY_ACTION.CUT,
+  ENTRY_ACTION.COPY,
+  ENTRY_ACTION.PASTE,
+  ENTRY_ACTION.RENAME,
+  ENTRY_ACTION.TRASH,
+];
+
+// Windows command bar: the actions gathered under its "New" menu, in that order. They create inside
+// the folder being viewed, whatever is selected.
+export const COMMAND_BAR_NEW_ACTIONS: readonly EntryActionId[] = [
+  ENTRY_ACTION.NEW_FOLDER,
+  ENTRY_ACTION.CREATE_FILE,
+];

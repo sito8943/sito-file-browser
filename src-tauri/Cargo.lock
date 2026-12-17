@@ -5946,6 +5946,7 @@ dependencies = [
  "trash",
  "uuid",
  "window-vibrancy 0.5.3",
+ "windows 0.61.3",
  "windows-sys 0.61.0",
  "xattr",
  "zeroize",

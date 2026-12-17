@@ -4,7 +4,11 @@ import { useStateContext } from "@/shared/providers/StateProvider";
 import { useKeymap, formatBinding } from "@/shared/keymap";
 import IconButton from "@/shared/components/elements/IconButton";
 import { extension } from "@/shared/utils";
-import { RECENTS, TRASH_DIR_NAME } from "@/shared/constants";
+import {
+  RECENTS,
+  TRASH_DIR_NAME,
+  UI_STYLE_ATTRIBUTE,
+} from "@/shared/constants";
 import { customActionIcon } from "@/shared/contextActions";
 import {
   USAGE_EVENT,
@@ -14,6 +18,7 @@ import {
 } from "@/shared/usage";
 import { ENTRY_KIND, opensInAppPreview } from "@/features/directory/constants";
 import { useFileTypeExtensions } from "@/shared/formats";
+import { useResolvedUiStyle } from "@/features/settings";
 
 import { useDirectory } from "../../providers/DirectoryProvider";
 import { useContextMenuLayout } from "../../hooks/useContextMenuLayout";
@@ -32,14 +37,16 @@ import {
 } from "../../actions";
 
 import QuickActionMenu from "./QuickActionMenu";
-import type { QuickActionItem } from "./types";
-import { groupQuickActions } from "./utils";
+import CommandBar from "./CommandBar";
+import type { QuickActionItem, QuickActionsProps } from "./types";
+import { customActionKey, groupQuickActions } from "./utils";
 
 import "@/styles/components/QuickActions.css";
 
 // Quick-actions toolbar (left of the QuickBar): Sort always targets the folder being viewed; the
 // remaining context-menu actions target that folder when nothing is selected, or the selection.
-const QuickActions = () => {
+// The Windows style lays the same actions out as File Explorer's command bar (CommandBar).
+const QuickActions = ({ viewMenu }: QuickActionsProps) => {
   const {
     fs,
     path,
@@ -69,6 +76,7 @@ const QuickActions = () => {
   const { onCompress, onExtract, onExtractToFolder } =
     useArchiveActions(fileOps);
   const sevenzipAvailable = useSevenzipAvailable();
+  const windowsStyle = useResolvedUiStyle() === UI_STYLE_ATTRIBUTE.WINDOWS;
 
   const hasSelection = selectedIDs.length > 0;
   const elementId = hasSelection ? selectedIDs[0] : path;
@@ -166,10 +174,10 @@ const QuickActions = () => {
     extension: fileExtension,
     elementId,
   }).map((action) => ({
-    key: `custom-${action.id}`,
+    key: customActionKey(action.id),
     node: (
       <IconButton
-        key={`custom-${action.id}`}
+        key={customActionKey(action.id)}
         icon={customActionIcon(action.icon)}
         tooltip={action.label}
         onClick={() => {
@@ -229,6 +237,20 @@ const QuickActions = () => {
   // Custom actions remain available when the configured layout omits Information.
   if (!actionIds.includes(ENTRY_ACTION.PROPERTIES))
     items.push(...customActionGroup);
+
+  if (windowsStyle)
+    return (
+      <CommandBar
+        ctx={ctx}
+        folderCtx={sortCtx}
+        hasSelection={hasSelection}
+        inTrash={inTrash}
+        actionIds={actionIds}
+        selectedIDs={selectedIDs}
+        viewMenu={viewMenu}
+        items={items}
+      />
+    );
 
   return (
     <div className="quick_actions">

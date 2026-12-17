@@ -111,6 +111,10 @@ objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSMenu", "NSMen
 keyring = { version = "3", features = ["windows-native"] }
 # GetDriveTypeW: refuse mapped network drives as remote roots (remote/volume.rs).
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+# Shell icons for the Windows interface style (functions/system_icons.rs): system image list
+# (SHGetFileInfoW + IImageList) and GDI to read the icon bitmaps back. Same major as Tauri's own
+# `windows` dependency, so no second copy is built.
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 
 # Secret Service (GNOME Keyring / KWallet) over D-Bus. `crypto-rust` avoids an OpenSSL dependency
 # and `vendored` builds libdbus so CI/dev machines don't need libdbus-1-dev installed.

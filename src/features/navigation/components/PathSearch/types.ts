@@ -5,4 +5,6 @@ export type PathSearchProps = {
   onChange: (value: string) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   onFocusChange: (focused: boolean) => void;
+  // Overrides the generic placeholder (the Windows style names the folder: "Search Documents").
+  placeholder?: string;
 };

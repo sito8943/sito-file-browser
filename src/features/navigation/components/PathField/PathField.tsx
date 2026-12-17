@@ -9,7 +9,7 @@ import type { PathFieldProps } from "./types";
 // The PathBar's central field: breadcrumbs by default, switching to the editable path input when
 // the empty area is clicked (for copy/paste). The parent remounts this via `key={path}` on every
 // navigation, which resets it back to breadcrumb mode.
-const PathField = ({ path, onCommit }: PathFieldProps) => {
+const PathField = ({ path, onCommit, leading, trailing }: PathFieldProps) => {
   const [editing, setEditing] = useState(false);
   const { track } = useUsage();
 
@@ -39,6 +39,8 @@ const PathField = ({ path, onCommit }: PathFieldProps) => {
       path={path}
       onNavigate={commitCrumb}
       onEditRequest={() => setEditing(true)}
+      leading={leading}
+      trailing={trailing}
     />
   );
 };

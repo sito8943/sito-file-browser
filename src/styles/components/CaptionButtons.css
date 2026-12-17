@@ -1,0 +1,47 @@
+/* Caption buttons of the app's own title bar (Windows look on Windows — see CaptionButtons):
+   full-height, full-bleed 46px backplates in the title row's top-right corner, glyphs 10px as the
+   system draws them. Hover/pressed use the subtle fills; Close turns red with a white glyph. Shown
+   only once the system title bar is really gone (data-native-chrome), so a failed switch never
+   leaves two sets of buttons. */
+.CaptionButtons {
+  display: none;
+  align-self: stretch;
+}
+
+:root[data-native-chrome="windows"] .CaptionButtons {
+  display: flex;
+}
+
+.CaptionButtons .caption_button {
+  width: var(--size-windows-caption-button);
+  height: 100%;
+  min-height: var(--size-windows-titlebar);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-0);
+  border: none;
+  border-radius: var(--space-0);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  cursor: default;
+}
+
+.CaptionButtons .caption_button:hover {
+  background-color: var(--color-toolbar-control-hover);
+}
+
+.CaptionButtons .caption_button:active {
+  background-color: var(--color-toolbar-control-active);
+}
+
+.CaptionButtons .caption_button.caption_close:hover {
+  background-color: var(--color-windows-close-hover);
+  color: var(--color-text-on-solid);
+}
+
+.CaptionButtons .caption_button.caption_close:active {
+  background-color: var(--color-windows-close-pressed);
+  color: var(--color-text-on-solid-muted);
+}

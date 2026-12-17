@@ -8,8 +8,9 @@ import {
 } from "@/shared/components/patterns/ContextMenu";
 import Icon from "@/shared/components/elements/Icon";
 import { useStateContext } from "@/shared/providers/StateProvider";
-import { extension } from "@/shared/utils";
-import { RECENTS } from "@/shared/constants";
+import { extension, resolveUiStyle } from "@/shared/utils";
+import { RECENTS, UI_STYLE_ATTRIBUTE, type UiStyle } from "@/shared/constants";
+import { useSettings } from "@/features/settings";
 import { useKeymap, formatBinding, isMacPlatform } from "@/shared/keymap";
 import { customActionIcon } from "@/shared/contextActions";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/shared/usage";
 
 import { TagPicker } from "./TagPicker";
+import { CommandStrip } from "./CommandStrip";
 
 import {
   ENTRY_ACTIONS,
@@ -28,6 +30,8 @@ import {
   resolveCustomActions,
   isActionVisible,
   resolveActionIcon,
+  splitCommandStrip,
+  type EntryAction,
   type EntryActionContext,
   type EntryActionId,
 } from "../../actions";
@@ -38,7 +42,7 @@ import { useArchiveActions } from "../../hooks/useArchiveActions";
 import { useSevenzipAvailable } from "@/shared/hooks/useSevenzipAvailable";
 import { useDirectory } from "../../providers/DirectoryProvider";
 
-import type { EntryContextMenuProps } from "./types";
+import type { CommandStripItem, EntryContextMenuProps } from "./types";
 
 // Right-click menu for the directory: the current directory (empty area), a folder, or a
 // file. The visible actions per context come from context_menu.toml (loaded once); each id
@@ -48,6 +52,7 @@ const EntryContextMenu = ({
   visible,
   onClose,
   actionIds: providedActionIds,
+  customActionIds,
   showTags = true,
   elementId,
   elementType,
@@ -78,6 +83,7 @@ const EntryContextMenu = ({
   const { track } = useUsage();
   const layout = useContextMenuLayout();
   const fileTypes = useFileTypeExtensions();
+  const { settings } = useSettings();
 
   // Act on the whole selection if the clicked item is part of it, otherwise just that item.
   const targets = selectedIDs.includes(elementId) ? selectedIDs : [elementId];
@@ -130,10 +136,50 @@ const EntryContextMenu = ({
     elementType,
     extension: fileExtension,
     elementId,
-  });
+  }).filter(
+    (action) => !customActionIds || customActionIds.includes(action.id),
+  );
   const hasVisiblePredefinedActions = actionIds.some((id) => {
     const action = ENTRY_ACTIONS[id as EntryActionId];
     return !!action && isActionVisible(action, ctx);
+  });
+
+  // Windows look: clipboard, rename and delete move from the list to the command strip on top, as
+  // in the Windows 11 context menu.
+  const windowsMenu =
+    resolveUiStyle(settings.uiStyle as UiStyle) === UI_STYLE_ATTRIBUTE.WINDOWS;
+  const { strip: stripIds, rest: listIds } = windowsMenu
+    ? splitCommandStrip(actionIds)
+    : { strip: [], rest: actionIds };
+
+  const hotkeyOf = (action: EntryAction) =>
+    action.hotkey ??
+    (action.keymapAction
+      ? formatBinding(keymap[action.keymapAction])
+      : undefined);
+  // Counted like the list rows; each action closes the menu itself.
+  const runner = (action: EntryAction) => {
+    const enabled = action.isEnabled ? action.isEnabled(ctx) : true;
+    const run = enabled ? action.run : undefined;
+    return run
+      ? () => {
+          track(usageFeature(USAGE_PREFIX.ACTION, action.id));
+          void run(ctx);
+        }
+      : undefined;
+  };
+  const stripItems: CommandStripItem[] = stripIds.flatMap((id) => {
+    const action = ENTRY_ACTIONS[id as EntryActionId];
+    if (!action || !isActionVisible(action, ctx)) return [];
+    return [
+      {
+        id: action.id,
+        label: action.label(),
+        icon: resolveActionIcon(action, ctx),
+        hotkey: hotkeyOf(action),
+        run: runner(action),
+      },
+    ];
   });
 
   // Finder tags: a colour-swatch row at the top, for a real entry (not the empty-directory menu
@@ -149,19 +195,20 @@ const EntryContextMenu = ({
           <ContextMenuSeparator />
         </>
       )}
-      {actionIds.map((id, index) => {
+      {stripItems.length > 0 && (
+        <>
+          <CommandStrip items={stripItems} />
+          {listIds.length > 0 && <ContextMenuSeparator />}
+        </>
+      )}
+      {listIds.map((id, index) => {
         if (id === ACTION_SEPARATOR)
           return <ContextMenuSeparator key={`separator-${index}`} />;
 
         const action = ENTRY_ACTIONS[id as EntryActionId];
         if (!action || !isActionVisible(action, ctx)) return null;
 
-        const enabled = action.isEnabled ? action.isEnabled(ctx) : true;
-        const hotkey =
-          action.hotkey ??
-          (action.keymapAction
-            ? formatBinding(keymap[action.keymapAction])
-            : undefined);
+        const hotkey = hotkeyOf(action);
 
         const leading = <Icon icon={resolveActionIcon(action, ctx)} />;
 
@@ -200,7 +247,7 @@ const EntryContextMenu = ({
             </ContextMenuSubmenu>
           );
 
-        const run = enabled ? action.run : undefined;
+        const run = runner(action);
 
         return (
           <ContextMenuItem
@@ -210,14 +257,7 @@ const EntryContextMenu = ({
             color={menuItemColor(action.color)}
             checked={action.checked?.(ctx)}
             disabled={!run}
-            onClick={
-              run
-                ? () => {
-                    track(usageFeature(USAGE_PREFIX.ACTION, action.id));
-                    void run(ctx);
-                  }
-                : undefined
-            }
+            onClick={run}
           >
             {action.label()}
           </ContextMenuItem>

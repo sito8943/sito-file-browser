@@ -1,6 +1,9 @@
 /* Finder-style tag controls in the entry context menu (TagPicker): swatch row, named-tag
    checklist, and the add-tag input. */
+/* Stretched to the menu's width (menu children aren't stretched by default), so a menu wider than
+   the swatches — the Windows one — has no empty band beside them. */
 .tag_picker {
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
@@ -9,6 +12,7 @@
 
 .tag_swatches {
   display: flex;
+  justify-content: space-between;
   gap: var(--space-4);
 }
 

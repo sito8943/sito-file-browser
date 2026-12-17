@@ -63,3 +63,4 @@ export const volumeIcon = (volume: Volume) =>
   volume.isRemovable ? faUsb : faHardDrive;
 
 export { classNames, activateOnKey, formatDate, formatWithPattern };
+export { isWindowsPlatform, resolveUiStyle, hasNativeChrome } from "./platform";

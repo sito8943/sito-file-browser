@@ -308,3 +308,89 @@
 }
 
 /* Row spacing comes from the flex `gap` on .section_content_inner (see SidebarSection.css). */
+
+/* ── Windows 11 File Explorer style ── */
+/* Navigation pane on the content layer (see index.css): 32px rows, 4px corners, subtle hover fill,
+   and the NavigationView selection — a subtle fill plus a short accent pill on the leading edge. No
+   frames: rows are list items, not buttons. The sticky header follows the pane's smaller inset. */
+:root[data-style="windows"] .SideBar .sidebar_header {
+  margin: var(--space-0) calc(-1 * var(--space-1)) var(--space-0);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+:root[data-style="windows"] .SideBar section .section_content .folder_item {
+  position: relative;
+  border: none;
+  border-radius: var(--radius-windows-control);
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+  transition: background-color 0.1s ease-in-out;
+}
+
+:root[data-style="windows"] .SideBar section .section_content .folder_item p {
+  font-size: var(--font-size-sidebar-item);
+}
+
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item:hover {
+  background-color: var(--color-toolbar-control-hover);
+  border: none;
+}
+
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item:hover
+  svg,
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item:hover
+  p {
+  color: var(--color-text-primary);
+}
+
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item.active {
+  background-color: var(--color-toolbar-control-hover);
+  border: none;
+}
+
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item.active::before {
+  content: "";
+  position: absolute;
+  left: var(--space-0);
+  top: calc(50% - var(--size-windows-nav-indicator-height) / 2);
+  width: var(--size-windows-nav-indicator-width);
+  height: var(--size-windows-nav-indicator-height);
+  border-radius: var(--radius-xs);
+  background-color: var(--color-accent);
+}
+
+/* Folder glyphs keep Explorer's yellow. */
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item
+  .fa-folder,
+:root[data-style="windows"]
+  .SideBar
+  section
+  .section_content
+  .folder_item
+  .fa-folder-open {
+  color: var(--color-windows-folder);
+}

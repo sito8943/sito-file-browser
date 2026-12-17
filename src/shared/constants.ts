@@ -194,6 +194,8 @@ export const DEFAULT_ACCENT: Accent = ACCENT.BLUE;
 export const UI_STYLE = {
   SITO: "sito",
   NATIVE: "native",
+  // Windows 11 File Explorer look on any platform (NATIVE resolves to it on Windows).
+  WINDOWS: "windows",
 } as const;
 
 export type UiStyle = (typeof UI_STYLE)[keyof typeof UI_STYLE];
@@ -201,7 +203,20 @@ export type UiStyle = (typeof UI_STYLE)[keyof typeof UI_STYLE];
 // Value of the data-style attribute on <html> per resolved native platform (see useUiStyle).
 export const UI_STYLE_ATTRIBUTE = {
   MAC: "mac",
+  WINDOWS: "windows",
 } as const;
+
+export type UiStyleAttribute =
+  (typeof UI_STYLE_ATTRIBUTE)[keyof typeof UI_STYLE_ATTRIBUTE];
+
+// Icon set drawn in place of Font Awesome by the platform look (see Icon): SF Symbols rendered by
+// macOS, or Segoe Fluent Icons glyphs from the Windows system font.
+export const GLYPH_SET = {
+  SF_SYMBOLS: "sf-symbols",
+  FLUENT: "fluent",
+} as const;
+
+export type GlyphSet = (typeof GLYPH_SET)[keyof typeof GLYPH_SET];
 
 // Default: the app's own look (preserves the current appearance on upgrade).
 export const DEFAULT_UI_STYLE: UiStyle = UI_STYLE.SITO;
@@ -216,15 +231,16 @@ export const SIDEBAR_SIZE = {
 
 export type SidebarSize = (typeof SIDEBAR_SIZE)[keyof typeof SIDEBAR_SIZE];
 
-// macOS system icon keys (native style): SF Symbols for interface glyphs, Finder icons for entries.
-// Prefixes mirror the key grammar in functions/system_icons.rs (keep in sync).
+// System icon keys (native style): SF Symbols for interface glyphs on macOS, Finder (macOS) or shell
+// (Windows) icons for entries. Prefixes mirror the key grammar in functions/system_icons.rs (keep in sync).
 export const SYSTEM_ICON_KEY = {
   SYMBOL: "symbol:",
   TYPE: "type:",
   PATH: "path:",
 } as const;
 
-// Uniform types for Finder's generic folder and generic document (no extension) icons.
+// Uniform types for Finder's generic folder and generic document (no extension) icons. Windows maps
+// both to its generic folder and file icons (functions/system_icons.rs).
 export const SYSTEM_ICON_FOLDER_TYPE = "public.folder";
 export const SYSTEM_ICON_DOCUMENT_TYPE = "public.data";
 
@@ -252,6 +268,13 @@ export const SYSTEM_ICON_BUNDLE_EXTENSIONS: ReadonlySet<string> = new Set([
 // special home and system folders (Desktop, Downloads, Applications, …) without rendering one icon
 // per ordinary folder.
 export const SYSTEM_ICON_SPECIAL_FOLDER_DEPTH = 3;
+// Same on Windows, where the drive is a segment of its own (C:\Users\me\Documents = 4).
+export const SYSTEM_ICON_SPECIAL_FOLDER_DEPTH_WINDOWS = 4;
+
+// File extensions Windows draws with an icon of their own (embedded in the file or its target), so
+// their shell icon is fetched per item instead of per type.
+export const SYSTEM_ICON_PER_FILE_EXTENSIONS_WINDOWS: ReadonlySet<string> =
+  new Set(["exe", "lnk", "ico", "url", "msc", "cpl", "scr", "appref-ms"]);
 
 // What dragging entries onto a folder does: MOVE them there, or COPY them there.
 export const DRAG_DROP_ACTION = {

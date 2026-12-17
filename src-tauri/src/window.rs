@@ -165,18 +165,33 @@ pub fn focus_or_create_window(app: &AppHandle) -> Option<WebviewWindow> {
     Some(window)
 }
 
-// Native macOS chrome for the "native" interface style (see useNativeChrome): the title bar becomes
-// an overlay with its title hidden, so the tab bar takes its place as in Finder (the traffic lights
-// stay system-drawn — HIG: never replicate window controls), and the transparent window gets the
-// Sidebar vibrancy material, which follows the window's key state. `enabled: false` restores the
-// standard title bar and drops the material. Applies to the calling window only; no-op elsewhere.
+// Native chrome for the platform look on its own OS (see useNativeChrome). Applies to the calling
+// window only; no-op on Linux.
+//
+// macOS: the title bar becomes an overlay with its title hidden, so the tab bar takes its place as
+// in Finder (the traffic lights stay system-drawn — HIG: never replicate window controls), and the
+// transparent window gets the Sidebar vibrancy material, which follows the window's key state.
+//
+// Windows: the system title bar goes away (decorations off, shadow kept so Windows 11 still rounds
+// and shadows the window) and the app draws its own — tabs in the title row and caption buttons,
+// as in File Explorer — over Mica Alt (`tabbed`), the material the guidelines give tabbed title
+// bars. `dark` tints Mica for a forced app theme; None follows the system. Windows 10 has no Mica,
+// so the acrylic from configure_window stays there.
+//
+// `enabled: false` restores the standard title bar and the default material.
 #[tauri::command]
-pub fn set_native_chrome(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+pub fn set_native_chrome(
+    window: WebviewWindow,
+    enabled: bool,
+    dark: Option<bool>,
+) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use tauri::window::{Effect, EffectState, EffectsBuilder};
         use tauri::TitleBarStyle;
 
+        // Vibrancy follows the system appearance on its own.
+        let _ = dark;
         let style = if enabled {
             TitleBarStyle::Overlay
         } else {
@@ -214,8 +229,28 @@ pub fn set_native_chrome(window: WebviewWindow, enabled: bool) -> Result<(), Str
             })
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (window, enabled);
+    #[cfg(target_os = "windows")]
+    {
+        use window_vibrancy::{clear_acrylic, clear_tabbed};
+
+        if enabled {
+            window.set_decorations(false).map_err(|e| e.to_string())?;
+            window.set_shadow(true).map_err(|e| e.to_string())?;
+            // Mica Alt replaces the acrylic; an earlier Mica Alt (other theme) is cleared first so
+            // the new tint applies. Only Windows 11 has it: keep the acrylic when it fails.
+            let _ = clear_tabbed(&window);
+            let _ = clear_acrylic(&window);
+            if window_vibrancy::apply_tabbed(&window, dark).is_err() {
+                configure_window(&window);
+            }
+        } else {
+            let _ = clear_tabbed(&window);
+            window.set_decorations(true).map_err(|e| e.to_string())?;
+            configure_window(&window);
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = (window, enabled, dark);
     Ok(())
 }
 

@@ -111,3 +111,28 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-md);
 }
+
+/* Windows 11 File Explorer style: a Fluent search box (control fill, 1px stroke, 4px corners) that
+   gains the accent underline while focused. */
+:root[data-style="windows"] .PathSearch {
+  align-self: center;
+  height: var(--size-windows-control);
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-windows-control);
+}
+
+:root[data-style="windows"] .PathSearch:focus-within {
+  background-color: var(--color-background-app);
+  border-bottom: var(--border-width-accent) solid var(--color-accent);
+}
+
+:root[data-style="windows"] .PathSearch .path_search_input {
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-md);
+}
+
+/* Explorer's search box grows with the window: about a quarter of the address row. */
+:root[data-style="windows"] .PathBar .PathSearch {
+  flex-basis: var(--size-windows-search-width);
+  max-width: var(--size-windows-search-width);
+}

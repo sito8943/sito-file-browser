@@ -17,7 +17,6 @@ import { FolderPickerProvider } from "@/shared/providers/FolderPickerProvider";
 import { FilePickerProvider } from "@/shared/providers/FilePickerProvider";
 import { TagsProvider } from "@/shared/providers/TagsProvider";
 import { SystemIconsProvider } from "@/shared/providers/SystemIconsProvider";
-import { isMacPlatform } from "@/shared/keymap";
 import {
   KeymapProvider,
   HotkeyProvider,
@@ -65,11 +64,12 @@ import { notify, setToastsEnabled, TOAST_TYPE } from "@/shared/toast";
 import { prewarmDragIcon } from "@/shared/services/api";
 import { prewarmDragGlyphs } from "@/features/directory/dragPreview";
 import { FileSystemManager } from "@/shared/managers/FileSystemManager";
-import { classNames } from "@/shared/utils";
+import { classNames, hasNativeChrome, resolveUiStyle } from "@/shared/utils";
 import { t } from "@/lang";
 import {
   VIEW_MODE,
-  UI_STYLE,
+  GLYPH_SET,
+  UI_STYLE_ATTRIBUTE,
   type ViewMode,
   type StartupMode,
   type DragDropAction,
@@ -127,9 +127,16 @@ const App = () => {
   useFileTypes(settings.fileTypeExtensions);
   useAccent(settings.accentColor as Accent);
   useUiStyle(settings.uiStyle as UiStyle);
-  // Native macOS style: SF Symbols and Finder icons (SystemIconsProvider below).
-  const nativeStyle = settings.uiStyle === UI_STYLE.NATIVE && isMacPlatform();
-  useNativeChrome(settings.uiStyle as UiStyle);
+  // Platform look on its own OS: system icons for entries (Finder / Windows shell) and the platform's
+  // interface glyphs — SF Symbols on macOS, Segoe Fluent Icons on Windows (SystemIconsProvider
+  // below). The Windows look on macOS keeps Font Awesome: the Fluent font isn't there.
+  const uiStyle = settings.uiStyle as UiStyle;
+  const nativeStyle = hasNativeChrome(uiStyle);
+  const glyphSet =
+    resolveUiStyle(uiStyle) === UI_STYLE_ATTRIBUTE.MAC
+      ? GLYPH_SET.SF_SYMBOLS
+      : GLYPH_SET.FLUENT;
+  useNativeChrome(uiStyle, settings.theme as Theme);
   useSidebarSize(settings.uiStyle as UiStyle);
   useReduceTransparency();
   useWindowActive();
@@ -348,7 +355,7 @@ const App = () => {
       }}
     >
       <ModalProvider>
-        <SystemIconsProvider enabled={nativeStyle}>
+        <SystemIconsProvider enabled={nativeStyle} glyphs={glyphSet}>
           <TagsProvider>
             <KeymapProvider>
               <HotkeyProvider>

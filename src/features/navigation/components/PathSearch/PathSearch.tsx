@@ -25,6 +25,7 @@ const PathSearch = ({
   onChange,
   inputRef,
   onFocusChange,
+  placeholder = t.pathbar.searchPlaceholder,
 }: PathSearchProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -64,7 +65,7 @@ const PathSearch = ({
           setFocused(false);
           onFocusChange(false);
         }}
-        placeholder={t.pathbar.searchPlaceholder}
+        placeholder={placeholder}
         aria-label={t.pathbar.search}
       />
 
