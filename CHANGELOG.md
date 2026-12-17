@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.25.1]
+
+### Security
+
+- Vite 8.1.7: fixes CVE-2026-140097, remote code execution through a dev server exposed to the network. Development only; the app itself was not affected (`7aa5cdb`)
+
+### Changed
+
+- State context and hook moved to their own files so lint passes with the newer React Refresh plugin (`e7accc0`)
+
 ## [0.25.0]
 
 ### Added

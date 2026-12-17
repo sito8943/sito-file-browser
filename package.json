@@ -1,7 +1,7 @@
 {
   "name": "sito-file-browser",
   "private": true,
-  "version": "0.25.0",
+  "version": "0.25.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -54,6 +54,6 @@
     "prettier": "^3.8.4",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.61.1",
-    "vite": "8.1.6"
+    "vite": "8.1.7"
   }
 }
