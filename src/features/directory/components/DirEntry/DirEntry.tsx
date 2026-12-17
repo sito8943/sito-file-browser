@@ -35,6 +35,7 @@ const DirEntryItemComponent = ({
 
   selected,
   cut,
+  open = false,
   alternate,
   focused,
   tabbable,
@@ -172,6 +173,7 @@ const DirEntryItemComponent = ({
           "dir_entry_item",
           selected && "selected",
           cut && "cut",
+          open && "open",
           alternate && "alternate",
           isHidden && "hidden",
         )}

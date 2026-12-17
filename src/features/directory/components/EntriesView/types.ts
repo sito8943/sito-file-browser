@@ -13,6 +13,8 @@ export type EntriesViewProps = {
   selectedIDs: string[];
   // Paths currently on the clipboard in cut mode, dimmed until the cut is pasted or cleared.
   cutPaths: Set<string>;
+  // Column view: the folder whose column stays open while only files are selected beside it.
+  openPath?: string | null;
   renamingID: string;
   contextMenuRef: RefObject<HTMLDivElement | null>;
   onSelect: (path: string, e: MouseEvent) => void;

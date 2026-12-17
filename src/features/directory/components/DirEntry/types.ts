@@ -45,6 +45,8 @@ export type DirEntryItemProps = {
   selected: boolean;
   // On the clipboard in cut mode — dimmed to 50% until pasted or cleared.
   cut: boolean;
+  // Column view: its column is still open beside the selected files (Finder's grey highlight).
+  open?: boolean;
   // Every second row in display order; the list view may tint it (macOS style stripes rows).
   alternate: boolean;
   // The single selected entry that should take keyboard focus (and scroll into view). Distinct
