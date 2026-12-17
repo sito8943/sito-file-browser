@@ -1,7 +1,12 @@
 // Public API of the generic context-menu actions. Each action is a self-contained,
 // predefined descriptor (presentation + behavior); the menu composes them per context using
 // the layout from context_menu.toml.
-export { ENTRY_ACTION, ACTION_SEPARATOR } from "./constants";
+export {
+  ENTRY_ACTION,
+  ACTION_SEPARATOR,
+  COMMAND_STRIP_ACTIONS,
+  COMMAND_BAR_NEW_ACTIONS,
+} from "./constants";
 export type { EntryActionId } from "./constants";
 export type {
   EntryAction,
@@ -16,6 +21,8 @@ export {
   resolveCustomActions,
   isActionVisible,
   resolveActionIcon,
+  splitCommandStrip,
+  omitActions,
 } from "./utils";
 
 export { newFolderAction } from "./newFolder";

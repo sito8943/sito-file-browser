@@ -62,3 +62,39 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-2xs);
 }
+
+/* Windows 11 File Explorer style: the address box is a Fluent text field holding the breadcrumb;
+   crumbs read as plain text with a subtle hover fill, the separators as small chevrons. */
+:root[data-style="windows"] .PathCrumbs {
+  height: var(--size-windows-control);
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-windows-control);
+}
+
+:root[data-style="windows"] .PathCrumbs .crumb {
+  color: var(--color-text-primary);
+  border-radius: var(--radius-windows-control);
+  font-size: var(--font-size-md);
+}
+
+:root[data-style="windows"] .PathCrumbs .crumb:hover {
+  background-color: var(--color-toolbar-control-hover);
+}
+
+:root[data-style="windows"] .PathCrumbs .crumb_separator {
+  color: var(--color-text-secondary);
+}
+
+/* The house opening the box and the recent-folders chevron closing it (CrumbHome, CrumbHistory). */
+:root[data-style="windows"] .PathCrumbs .crumb_home,
+:root[data-style="windows"] .PathCrumbs .crumb_history {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+
+:root[data-style="windows"] .PathCrumbs .crumbs_trailing {
+  margin-left: auto;
+  display: inline-flex;
+  flex-shrink: 0;
+}

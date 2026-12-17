@@ -6,3 +6,6 @@ export const TAG_COVERAGE = {
 } as const;
 
 export type TagCoverage = (typeof TAG_COVERAGE)[keyof typeof TAG_COVERAGE];
+
+// ARIA role of the Windows command strip: a labelled group of buttons, not menu items.
+export const COMMAND_STRIP_ROLE = "group";

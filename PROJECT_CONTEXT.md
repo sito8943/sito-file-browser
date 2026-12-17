@@ -60,6 +60,14 @@ authorizes execution.
   `data-sidebar-size`) and stripes list rows (`--color-entry-row-alternate`). In both styles,
   `useReduceTransparency` + `get_reduce_transparency` set `data-reduce-transparency` (solid
   surfaces, no blur).
+- Windows 11 File Explorer style (`uiStyle` "windows" on any platform; "native" on Windows):
+  `resolveUiStyle` (shared/utils/platform.ts) maps the setting to `data-style="windows"`; theme.css
+  holds the Fluent tokens, index.css turns `.App` into Explorer's grid (tab / address / command
+  rows spanning the window via `display: contents` on AppContent, nav pane | files below). Only on
+  Windows (`hasNativeChrome`): `set_native_chrome` drops decorations and applies Mica Alt
+  (`data-native-chrome="windows"`), `features/titleBar` draws the caption buttons, `Icon` draws
+  Segoe Fluent Icons glyphs (`FLUENT_GLYPHS`, `FluentGlyph`) and `get_system_icon` returns shell
+  icons from the system image list. Off Windows the look is CSS-only with Font Awesome.
 - macOS menu bar: `features/menuBar` builds it from `MENU_BAR_SECTIONS` with the Tauri JS menu API;
   our items have no accelerators and replay the action's live shortcut as a synthetic keydown, so
   the hotkey resolver (scopes, modals, rebinding) decides what runs. Counted as `menu_bar.*`.

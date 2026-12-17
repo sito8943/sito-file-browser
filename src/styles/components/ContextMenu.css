@@ -34,7 +34,7 @@
   height: var(--border-width-default);
   min-height: var(--border-width-default);
   background-color: var(--color-overlay-active);
-  margin: var(--space-1) var(--space-0);
+  margin: var(--space-1) calc(-1 * var(--size-windows-menu-padding));
 }
 
 .context_menu .sito-ui-context-menu__item {
@@ -271,4 +271,120 @@
 :root[data-style="mac"] .context_menu .sito-ui-context-menu__item:disabled svg {
   color: var(--color-text-muted);
   opacity: 1;
+}
+
+/* ── Windows 11 style ── */
+/* Active only when <html data-style="windows">. The Windows 11 context menu: an 8px flyout with the
+   Flyout elevation shadow and surface stroke, 4px-inset items with 4px corners, the body font size,
+   a subtle fill on the active row (no accent fill — that's macOS) and hairline separators running
+   edge to edge. Background, blur and the user's alpha come from the base rules above. */
+/* Windows menus use the 14px body text, so they get a wider cap; a menu never scrolls sideways
+   (overflow-y: auto on the base rule would otherwise make the x axis scroll too). */
+:root[data-style="windows"] .context_menu,
+:root[data-style="windows"] .context_menu.context_menu_submenu {
+  min-width: var(--size-windows-menu-min-width);
+  max-width: var(--size-windows-menu-max-width);
+  overflow-x: hidden;
+  border: var(--border-width-default) solid var(--color-windows-surface-stroke);
+  border-radius: var(--radius-windows-overlay);
+  box-shadow: var(--shadow-windows-flyout);
+  padding: var(--size-windows-menu-padding);
+}
+
+:root[data-style="windows"] .context_menu .sito-ui-context-menu__separator {
+  width: auto;
+  align-self: stretch;
+  background-color: var(--color-border-default);
+  margin: var(--space-1) calc(-1 * var(--size-windows-menu-padding));
+}
+
+:root[data-style="windows"] .context_menu .sito-ui-context-menu__item {
+  height: var(--size-windows-menu-item);
+  min-height: var(--size-windows-menu-item);
+  max-height: var(--size-windows-menu-item);
+  padding: var(--space-0) var(--size-windows-menu-item-padding-x);
+  border-radius: var(--radius-windows-control);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-lg);
+  gap: var(--space-3);
+}
+
+:root[data-style="windows"] .context_menu .sito-ui-context-menu__item svg {
+  color: var(--color-text-primary);
+}
+
+:root[data-style="windows"]
+  .context_menu
+  .sito-ui-context-menu__item
+  .sito-ui-context-menu__shortcut,
+:root[data-style="windows"]
+  .context_menu
+  .sito-ui-context-menu__submenu-indicator {
+  font-size: var(--font-size-md);
+  color: var(--color-text-secondary);
+}
+
+:root[data-style="windows"]
+  .context_menu
+  .sito-ui-context-menu__item:focus:not(:disabled) {
+  background-color: var(--color-toolbar-control-hover);
+}
+
+:root[data-style="windows"]
+  .context_menu
+  .sito-ui-context-menu__item:active:not(:disabled) {
+  background-color: var(--color-toolbar-control-active);
+}
+
+/* Danger rows keep the red text (safety); the fill stays the neutral one. */
+:root[data-style="windows"] .context_menu .sito-ui-context-menu__item--error,
+:root[data-style="windows"]
+  .context_menu
+  .sito-ui-context-menu__item--error
+  svg {
+  color: var(--color-danger);
+}
+
+:root[data-style="windows"] .context_menu .sito-ui-context-menu__item:disabled,
+:root[data-style="windows"]
+  .context_menu
+  .sito-ui-context-menu__item:disabled
+  svg {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+/* Command strip (Windows look — see CommandStrip): Cut, Copy, Paste, Rename and Delete as icon
+   buttons spread along the top of the menu, with the list's hover and pressed fills. Outside the
+   Windows look the menu never renders it. */
+.context_menu .command_strip {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-0-5) var(--space-1);
+}
+
+.context_menu .command_strip_button {
+  width: var(--size-windows-menu-item);
+  height: var(--size-windows-menu-item);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-0);
+  border: none;
+  border-radius: var(--radius-windows-control);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xl);
+}
+
+.context_menu .command_strip_button:hover:not(:disabled) {
+  background-color: var(--color-toolbar-control-hover);
+}
+
+.context_menu .command_strip_button:active:not(:disabled) {
+  background-color: var(--color-toolbar-control-active);
+}
+
+.context_menu .command_strip_button:disabled {
+  color: var(--color-text-muted);
 }

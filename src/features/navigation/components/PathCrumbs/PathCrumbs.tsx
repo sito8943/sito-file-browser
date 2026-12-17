@@ -34,7 +34,13 @@ const PATH_CRUMB_ACTIONS = [
 // them. Clicking a crumb navigates to that ancestor; clicking the empty area opens the editable
 // path input (so the raw path can be copied/pasted). Right-clicking a crumb opens its reduced
 // folder context menu. The current (last) crumb is a no-op on left click.
-const PathCrumbs = ({ path, onNavigate, onEditRequest }: PathCrumbsProps) => {
+const PathCrumbs = ({
+  path,
+  onNavigate,
+  onEditRequest,
+  leading,
+  trailing,
+}: PathCrumbsProps) => {
   const crumbs = buildCrumbs(path);
   const menu = useContextMenu();
   const { fileOps, setRenamingID, preview, properties } = useDirectory();
@@ -42,6 +48,7 @@ const PathCrumbs = ({ path, onNavigate, onEditRequest }: PathCrumbsProps) => {
   return (
     <>
       <div className="PathCrumbs shadow" onClick={onEditRequest}>
+        {leading}
         {crumbs.map((crumb, index) => {
           const isCurrent = index === crumbs.length - 1;
           return (
@@ -72,6 +79,7 @@ const PathCrumbs = ({ path, onNavigate, onEditRequest }: PathCrumbsProps) => {
             </span>
           );
         })}
+        {trailing && <span className="crumbs_trailing">{trailing}</span>}
       </div>
 
       <EntryContextMenu

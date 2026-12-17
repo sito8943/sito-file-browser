@@ -85,6 +85,40 @@
   /* Hairline + separator follow the theme via the (theme-aware) overlay/text tokens. */
   --color-mac-menu-border: var(--color-overlay-active);
   --color-mac-menu-separator: var(--color-overlay-active);
+  /* Windows 11 (Fluent) metrics, after the Windows design guidelines; used only under
+     [data-style="windows"]. Title bar: tabs live in it (File Explorer), caption buttons are 46px
+     wide and full height. Controls (buttons, fields, list rows) round 4px, overlays (menus,
+     dialogs) 8px. Menus (Windows 11 context menu): 36px rows inset 4px on an 8px flyout with the
+     Flyout elevation shadow, separators edge to edge. */
+  --size-windows-titlebar: 40px;
+  --size-windows-tab-height: 32px;
+  --size-windows-tab-max-width: 240px;
+  --size-windows-caption-button: 46px;
+  --size-windows-control: var(--space-8);
+  --size-windows-nav-indicator-width: 3px;
+  --size-windows-nav-indicator-height: var(--space-4);
+  --size-windows-menu-item: 36px;
+  --size-windows-menu-item-padding-x: 11px;
+  --size-windows-menu-padding: var(--space-1);
+  --size-windows-menu-min-width: 260px;
+  --size-windows-menu-max-width: 300px;
+  /* Explorer's search box takes about a quarter of the address row. */
+  --size-windows-search-width: 25%;
+  /* Command bar: icon buttons are a little wider than tall; separators stop short of the bar. */
+  --size-windows-command-button: 40px;
+  --size-windows-command-separator: var(--space-6);
+  --size-windows-focus-stroke: var(--border-width-accent);
+  --radius-windows-control: var(--radius-sm);
+  --radius-windows-overlay: var(--radius-md);
+  --shadow-windows-flyout: 0 8px 16px rgba(0, 0, 0, 0.14);
+  --shadow-windows-dialog:
+    0 32px 64px rgba(0, 0, 0, 0.19), 0 2px 21px rgba(0, 0, 0, 0.15);
+  /* Windows caption Close hover/pressed (title bar guidelines: the only coloured caption state). */
+  --color-windows-close-hover: rgb(196, 43, 28);
+  --color-windows-close-pressed: rgba(196, 43, 28, 0.9);
+  /* Select chevron: half-width of the drawn "v" and its distance from the field's right edge. */
+  --size-select-chevron: 5px;
+  --size-select-chevron-inset: var(--space-4);
   --size-icon-small: var(--space-3);
   --size-icon-medium: var(--space-4);
   --size-preview-header: var(--space-12);
@@ -133,8 +167,12 @@
   --z-index-remote-indicator: 1400;
   /* Anonymous-usage notice: same layer as the remote notice, below dialogs and toasts. */
   --z-index-data-choices: 1400;
-  /* Interface font. Sito ships Inter; the native mac style swaps in the system font (SF Pro). */
+  /* Interface font. Sito ships Inter; the native mac style swaps in the system font (SF Pro) and the
+     Windows style Segoe UI Variable. */
   --font-family-base: "Inter", sans-serif;
+  /* System icon font for Fluent glyphs (Windows look on Windows — see FluentGlyph). Windows 10 only
+     ships Segoe MDL2 Assets, which shares the code points. */
+  --font-family-icons: "Segoe Fluent Icons", "Segoe MDL2 Assets";
   --font-size-tab: 12px;
   --font-size-icon-large: 20px;
   /* Type scale (T-shirt sizes). Every CSS font-size references one of these — no literals. */
@@ -205,6 +243,10 @@
 
   /* Off-white, not pure #fff — softens glare against the dark surfaces. */
   --color-text-primary: #e6eaf0;
+  /* Dropdown text. A literal, never overridden by the macOS style: WebKit resolves the AppKit
+     label keyword (-apple-system-label) for a <select> from the system appearance, not the app's
+     theme, so a light Mac showed dark text on the dark field. */
+  --color-select-text: #e6eaf0;
   --color-text-high: rgba(230, 234, 240, 0.85);
   --color-text-secondary: #9ca3af;
   --color-text-tertiary: var(--color-text-secondary);
@@ -431,6 +473,7 @@
 
   /* Off-black, not pure #000 — reads as ink rather than a hard hole against light surfaces. */
   --color-text-primary: #1b1b1d;
+  --color-select-text: #1b1b1d;
   --color-text-high: rgba(0, 0, 0, 0.85);
   --color-text-secondary: rgba(0, 0, 0, 0.8);
   --color-text-tertiary: rgba(0, 0, 0, 0.7);
@@ -720,6 +763,208 @@
     --color-entry-selected-row: -apple-system-unemphasized-selected-content-background;
     --color-entry-selected-label: -apple-system-unemphasized-selected-content-background;
   }
+}
+
+/* Windows 11 File Explorer style (data-style="windows" — see useUiStyle), after the Windows app
+   design guidelines (Fluent): Segoe UI Variable, 4px control and 8px overlay corners, subtle fills
+   for hover/pressed, a 1px stroke on every surface and the light-blue content selection of File
+   Explorer, composed from the accent so the user's accent still applies. Layered like Explorer: the
+   title row (tabs) sits on the base layer (Mica Alt on Windows, its solid fallback elsewhere), the
+   selected tab, address row and command bar on the commanding layer, and the navigation pane and
+   files on the content layer. Only tokens change here; the Explorer arrangement (rows spanning the
+   window, caption buttons) lives in index.css and the component sheets. */
+:root[data-style="windows"] {
+  color-scheme: dark;
+  --font-family-base:
+    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui,
+    sans-serif;
+  --size-sidebar-top-inset: var(--space-0);
+  --size-content-top-inset: var(--space-0);
+  --size-tab-height: var(--size-windows-tab-height);
+  --size-tab-max-width: var(--size-windows-tab-max-width);
+  --font-size-tab: var(--font-size-md);
+  --size-sidebar-item: var(--size-windows-control);
+  --size-sidebar-item-padding-y: var(--space-0);
+  --font-size-sidebar-item: var(--font-size-md);
+  --font-size-sidebar-icon: var(--font-size-xl);
+  --radius-toolbar-control: var(--radius-windows-control);
+  --color-toolbar-background: transparent;
+
+  --color-entry-selected-row: var(--color-windows-selection);
+  --color-entry-selected-row-border: transparent;
+  --color-entry-selected-row-indicator: transparent;
+  --color-entry-selected-row-text: var(--color-text-primary);
+  --color-entry-selected-row-folder: var(--color-windows-folder);
+  --color-entry-selected-tile: var(--color-windows-selection);
+  --color-entry-selected-tile-border: var(--color-windows-selection-border);
+  --color-entry-selected-tile-icon: var(--color-text-primary);
+  --color-entry-selected-tile-folder: var(--color-windows-folder);
+  --color-entry-selected-label: transparent;
+  --color-entry-selected-label-text: var(--color-text-primary);
+  --color-column-open: var(--color-windows-selection);
+  --color-column-open-border: transparent;
+  --color-entry-name: var(--color-text-primary);
+  --color-entry-label: var(--color-text-primary);
+  --color-entry-hover-text: var(--color-text-primary);
+  /* Explorer's folders are the yellow manila folder, whatever the accent. */
+  --color-windows-folder: rgb(255, 200, 61);
+
+  --shadow-popover: var(--shadow-windows-flyout);
+  --sito-ui-radius-dialog: var(--radius-windows-overlay);
+  --sito-ui-shadow-dialog: var(--shadow-windows-dialog);
+  /* Smoke behind modals: translucent black, no blur (materials guidelines). */
+  --sito-ui-dialog-backdrop-filter: none;
+}
+
+/* Windows' default accent (system blue #0078D4) stands in for Sito's default blue. */
+:root[data-style="windows"]:not([data-accent]),
+:root[data-style="windows"][data-accent="blue"] {
+  --color-accent-rgb: 0, 120, 212;
+}
+
+/* Fluent dark theme (WinUI theme resources): text and stroke alphas over white, subtle fills for
+   hover/pressed, Mica / Mica Alt solid fallbacks for the base layers. */
+:root[data-style="windows"][data-theme="dark"] {
+  --color-background-app: rgb(25, 25, 25);
+  --color-background-sidebar-rgb: 25, 25, 25;
+  --color-windows-titlebar: rgb(32, 32, 32);
+  --color-windows-command: rgb(43, 43, 43);
+
+  --color-surface-solid: rgb(43, 43, 43);
+  --color-surface-input: rgba(255, 255, 255, 0.06);
+  --color-surface-row: rgba(255, 255, 255, 0.04);
+  --color-surface-interactive: rgba(255, 255, 255, 0.08);
+  --color-surface-backdrop: rgba(0, 0, 0, 0.3);
+  --color-surface-popover: rgba(44, 44, 44, 0.96);
+  --color-surface-popover-rgb: 44, 44, 44;
+  --color-surface-floating: rgb(44, 44, 44);
+  --color-surface-modal: rgba(43, 43, 43, 0.98);
+  --color-surface-modal-rgb: 43, 43, 43;
+  --color-surface-toast: rgba(43, 43, 43, 0.98);
+
+  --color-overlay-faint: rgba(255, 255, 255, 0.02);
+  --color-overlay-soft: rgba(255, 255, 255, 0.04);
+  --color-overlay-hover: rgba(255, 255, 255, 0.06);
+  --color-overlay-active: rgba(255, 255, 255, 0.08);
+
+  --color-text-primary: rgb(255, 255, 255);
+  --color-text-high: rgb(255, 255, 255);
+  --color-text-secondary: rgba(255, 255, 255, 0.79);
+  --color-text-tertiary: rgba(255, 255, 255, 0.79);
+  --color-text-subtle: rgba(255, 255, 255, 0.79);
+  --color-text-dim: rgba(255, 255, 255, 0.54);
+  --color-text-muted: rgba(255, 255, 255, 0.54);
+
+  --color-border-faint: rgba(255, 255, 255, 0.04);
+  --color-border-soft: rgba(255, 255, 255, 0.07);
+  --color-border-default: rgba(255, 255, 255, 0.08);
+  --color-border-toast: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.54);
+  /* Flyout / dialog contour (SurfaceStrokeColorFlyout) and focus visual (outer stroke). */
+  --color-windows-surface-stroke: rgba(0, 0, 0, 0.2);
+  --color-windows-focus: rgb(255, 255, 255);
+
+  /* Content selection: the accent over the dark canvas, as Explorer's blue-grey selected rows. */
+  --color-windows-selection: color-mix(
+    in srgb,
+    rgb(var(--color-accent-rgb)) 30%,
+    rgb(25, 25, 25)
+  );
+  --color-windows-selection-border: color-mix(
+    in srgb,
+    rgb(var(--color-accent-rgb)) 55%,
+    rgb(25, 25, 25)
+  );
+  --color-windows-hover: rgba(255, 255, 255, 0.06);
+  --color-selection-background: var(--color-windows-selection);
+
+  --color-toolbar-control: transparent;
+  --color-toolbar-control-hover: rgba(255, 255, 255, 0.06);
+  --color-toolbar-control-active: rgba(255, 255, 255, 0.04);
+  --color-tab-dragging: rgb(43, 43, 43);
+  --color-scrollbar-thumb: rgba(255, 255, 255, 0.54);
+  --color-range-track: rgba(255, 255, 255, 0.54);
+}
+
+/* Fluent light theme. */
+:root[data-style="windows"][data-theme="light"] {
+  color-scheme: light;
+  --color-background-app: rgb(255, 255, 255);
+  --color-background-sidebar-rgb: 255, 255, 255;
+  --color-windows-titlebar: rgb(238, 238, 238);
+  --color-windows-command: rgb(249, 249, 249);
+
+  --color-surface-solid: rgb(249, 249, 249);
+  --color-surface-input: rgba(255, 255, 255, 0.7);
+  --color-surface-row: rgba(0, 0, 0, 0.02);
+  --color-surface-interactive: rgba(0, 0, 0, 0.04);
+  --color-surface-backdrop: rgba(0, 0, 0, 0.3);
+  --color-surface-popover: rgba(252, 252, 252, 0.96);
+  --color-surface-popover-rgb: 252, 252, 252;
+  --color-surface-floating: rgb(252, 252, 252);
+  --color-surface-modal: rgba(249, 249, 249, 0.98);
+  --color-surface-modal-rgb: 249, 249, 249;
+  --color-surface-toast: rgba(249, 249, 249, 0.98);
+
+  --color-overlay-faint: rgba(0, 0, 0, 0.01);
+  --color-overlay-soft: rgba(0, 0, 0, 0.02);
+  --color-overlay-hover: rgba(0, 0, 0, 0.04);
+  --color-overlay-active: rgba(0, 0, 0, 0.06);
+
+  --color-text-primary: rgba(0, 0, 0, 0.9);
+  --color-text-high: rgba(0, 0, 0, 0.9);
+  --color-text-secondary: rgba(0, 0, 0, 0.61);
+  --color-text-tertiary: rgba(0, 0, 0, 0.61);
+  --color-text-subtle: rgba(0, 0, 0, 0.61);
+  --color-text-dim: rgba(0, 0, 0, 0.45);
+  --color-text-muted: rgba(0, 0, 0, 0.45);
+
+  --color-border-faint: rgba(0, 0, 0, 0.03);
+  --color-border-soft: rgba(0, 0, 0, 0.06);
+  --color-border-default: rgba(0, 0, 0, 0.08);
+  --color-border-toast: rgba(0, 0, 0, 0.08);
+  --color-border-strong: rgba(0, 0, 0, 0.45);
+  --color-windows-surface-stroke: rgba(0, 0, 0, 0.06);
+  --color-windows-focus: rgba(0, 0, 0, 0.9);
+
+  /* Explorer's light-blue selection (#CCE8FF with the default accent) and hover (#E5F3FF). */
+  --color-windows-selection: color-mix(
+    in srgb,
+    rgb(var(--color-accent-rgb)) 20%,
+    white
+  );
+  --color-windows-selection-border: color-mix(
+    in srgb,
+    rgb(var(--color-accent-rgb)) 40%,
+    white
+  );
+  --color-windows-hover: color-mix(
+    in srgb,
+    rgb(var(--color-accent-rgb)) 10%,
+    white
+  );
+  --color-selection-background: var(--color-windows-selection);
+
+  --color-toolbar-control: transparent;
+  --color-toolbar-control-hover: rgba(0, 0, 0, 0.04);
+  --color-toolbar-control-active: rgba(0, 0, 0, 0.02);
+  --color-tab-dragging: rgb(249, 249, 249);
+  --color-scrollbar-thumb: rgba(0, 0, 0, 0.45);
+  --color-range-track: rgba(0, 0, 0, 0.45);
+  --color-danger: rgb(196, 43, 28);
+  --color-success: rgb(15, 123, 15);
+}
+
+/* Mica Alt behind the title row (Windows look on Windows, see useNativeChrome): the base layer goes
+   see-through and the commanding layer becomes a translucent layer over it, as in Explorer. */
+:root[data-style="windows"][data-native-chrome="windows"][data-theme="dark"] {
+  --color-windows-titlebar: transparent;
+  --color-windows-command: rgba(255, 255, 255, 0.05);
+}
+
+:root[data-style="windows"][data-native-chrome="windows"][data-theme="light"] {
+  --color-windows-titlebar: transparent;
+  --color-windows-command: rgba(255, 255, 255, 0.7);
 }
 
 /* macOS Reduce transparency (data-reduce-transparency, see useReduceTransparency), in both styles:

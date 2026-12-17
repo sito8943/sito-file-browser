@@ -5,6 +5,7 @@ import Spinner from "@/shared/components/elements/Spinner";
 import { basename, classNames, extension } from "@/shared/utils";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
 import { DirEntry } from "@/shared/models";
+import { useTags } from "@/shared/providers/TagsProvider";
 
 import { COLUMN_LOADER_DELAY_MS } from "../../constants";
 import { useDelayedFlag } from "../../hooks/useDelayedFlag";
@@ -32,6 +33,13 @@ const ColumnPane = ({
   const imgRef = useRef<HTMLImageElement>(null);
   // A quick read leaves the column blank for a moment instead of flashing a spinner.
   const slowLoad = useDelayedFlag(entries === null, COLUMN_LOADER_DELAY_MS);
+
+  // Finder tags colour the icons as in the active column. Read once per column from the shared
+  // store, which keeps them by path (folders already seen cost nothing) and never reads twice.
+  const { tags: tagsByPath, loadTags } = useTags();
+  useEffect(() => {
+    if (entries) void loadTags(entries.map((entry) => entry.path));
+  }, [entries, loadTags]);
 
   // Keep the open step of the path in view once the listing arrives. scrollTop (not
   // scrollIntoView) so the row never drags the horizontal column strip along with it.
@@ -98,7 +106,7 @@ const ColumnPane = ({
                   path={entry.path}
                   colorfulFileTypes={colorfulFileTypes}
                   isDir={entry.metadata.isDir}
-                  tags={NO_TAGS}
+                  tags={tagsByPath[entry.path] ?? NO_TAGS}
                   extension={entry.metadata.isDir ? "" : extension(entry.name)}
                   imgSrc={NO_IMAGE}
                   imgRef={imgRef}

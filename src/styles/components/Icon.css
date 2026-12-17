@@ -9,3 +9,10 @@
   -webkit-mask: var(--sf-symbol) center / contain no-repeat;
   mask: var(--sf-symbol) center / contain no-repeat;
 }
+
+/* Segoe Fluent Icons glyph (Windows look on Windows — see FluentGlyph): text in the system icon
+   font, Windows 10's MDL2 font as fallback (same code points), painted in the text colour. */
+.Icon.fluent_glyph text {
+  font-family: var(--font-family-icons);
+  fill: currentColor;
+}

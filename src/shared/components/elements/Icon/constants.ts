@@ -73,3 +73,86 @@ export const SF_SYMBOLS: Readonly<Record<string, string>> = {
   "volume-high": "speaker.wave.2.fill",
   xmark: "xmark",
 };
+
+// Segoe Fluent Icons code point for each Font Awesome glyph the app uses, keyed by the FA icon name
+// (same keys as SF_SYMBOLS). Under the Windows look on Windows, Icon draws the glyph from the
+// system icon font (Segoe MDL2 Assets on Windows 10, same code points) and keeps the FA glyph for
+// names not listed here. Choices follow the WinUI Symbol enum / File Explorer's command bar (Cut
+// E8C6, Copy E8C8, Paste E77F, Rename E8AC, Delete E74D, Sort E8CB, …).
+export const FLUENT_GLYPHS: Readonly<Record<string, number>> = {
+  "arrow-down": 0xe74b,
+  "arrow-left": 0xe72b,
+  "arrow-right": 0xe72a,
+  "arrow-up": 0xe74a,
+  "arrow-up-right-from-square": 0xe8a7,
+  "up-right-from-square": 0xe8a7,
+  bars: 0xe700,
+  bolt: 0xe945,
+  "box-open": 0xe7b8,
+  check: 0xe73e,
+  "chevron-down": 0xe70d,
+  "chevron-left": 0xe76b,
+  "chevron-right": 0xe76c,
+  "chevron-up": 0xe70e,
+  "circle-check": 0xe930,
+  "circle-exclamation": 0xe783,
+  "circle-info": 0xe946,
+  "circle-plus": 0xecc8,
+  clipboard: 0xe77f,
+  "clock-rotate-left": 0xe81c,
+  code: 0xe943,
+  copy: 0xe8c8,
+  desktop: 0xe7f4,
+  download: 0xe896,
+  eye: 0xe890,
+  ellipsis: 0xe712,
+  "eye-slash": 0xed1a,
+  file: 0xe7c3,
+  "file-circle-plus": 0xe8a5,
+  "file-export": 0xede1,
+  "file-import": 0xe8b5,
+  "file-lines": 0xe8a5,
+  "file-pen": 0xe8ac,
+  "file-zipper": 0xf012,
+  filter: 0xe71c,
+  folder: 0xe8b7,
+  "folder-open": 0xe838,
+  "folder-plus": 0xe8f4,
+  gear: 0xe713,
+  "hard-drive": 0xeda2,
+  house: 0xe80f,
+  image: 0xeb9f,
+  list: 0xe8fd,
+  lock: 0xe72e,
+  "magnifying-glass": 0xe721,
+  "magnifying-glass-minus": 0xe71f,
+  "magnifying-glass-plus": 0xe8a3,
+  minus: 0xe738,
+  "mobile-screen": 0xe8ea,
+  paste: 0xe77f,
+  pause: 0xe769,
+  play: 0xe768,
+  pen: 0xe70f,
+  "pen-to-square": 0xe70f,
+  plus: 0xe710,
+  "rotate-left": 0xe7a7,
+  "rotate-right": 0xe72c,
+  scissors: 0xe8c6,
+  server: 0xe968,
+  sort: 0xe8cb,
+  "table-cells-large": 0xeca5,
+  terminal: 0xe756,
+  trash: 0xe74d,
+  "trash-can": 0xe74d,
+  "triangle-exclamation": 0xe7ba,
+  usb: 0xe88e,
+  "volume-high": 0xe767,
+  xmark: 0xe711,
+};
+
+// Geometry of the svg a Fluent glyph is drawn in: a square em box, as the font is designed (WinUI
+// FontIcon), with the glyph centred horizontally and sitting on the box's bottom edge (the icon
+// font's ascent covers the whole em, so its baseline is the box's bottom).
+export const FLUENT_GLYPH_BOX = 16;
+export const FLUENT_GLYPH_VIEWBOX = `0 0 ${FLUENT_GLYPH_BOX} ${FLUENT_GLYPH_BOX}`;
+export const FLUENT_GLYPH_ANCHOR = "middle";

@@ -186,6 +186,10 @@ export const USAGE_EVENT = {
     DOCK_ACTION: "dock.action",
     // The window opened on a path from Finder Sync, the URL scheme or Open With.
     WINDOW_FROM_URL: "window.from_url",
+    // Caption buttons of the app's own title bar (Windows look on Windows).
+    WINDOW_MINIMIZE: "window.minimize",
+    WINDOW_MAXIMIZE: "window.maximize",
+    WINDOW_CLOSE: "window.close",
   },
 } as const;
 

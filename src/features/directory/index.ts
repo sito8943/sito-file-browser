@@ -2,6 +2,10 @@ export { default } from "./Directory";
 
 export { DirectoryProvider, useDirectory } from "./providers/DirectoryProvider";
 export { default as QuickActions } from "./components/QuickActions";
+// Toolbar menu button, reused by the Windows command bar's View menu (navigation feature).
+export { default as MenuButton } from "./components/MenuButton";
+export type { MenuButtonProps } from "./components/MenuButton";
+export type { EntryActionSubItem } from "./actions";
 export { default as InfoPanel } from "./components/InfoPanel";
 export { default as Properties } from "./components/Properties";
 

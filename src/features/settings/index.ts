@@ -6,3 +6,5 @@ export { default as FolderHandlerControl } from "./components/SettingsDialog/con
 export type { CustomControlProps } from "./schema";
 // Usage catalogue entries for the settings rows (anonymous usage, see shared/usage).
 export { settingUsageFeatures, SETTINGS_SECTION } from "./schema";
+// The platform look in effect, for markup that follows it (see useResolvedUiStyle).
+export { useResolvedUiStyle } from "./hooks/useResolvedUiStyle";

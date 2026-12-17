@@ -20,10 +20,12 @@ import {
   SSH_AUTH_FAILED,
   SSH_HOST_KEY_CHANGED,
   SFTP_SCHEME,
+  UI_STYLE_ATTRIBUTE,
 } from "@/shared/constants";
 import { useConfirm } from "@/shared/providers/ConfirmProvider";
 import { useTags } from "@/shared/providers/TagsProvider";
-import { useSettings } from "@/features/settings";
+import { useResolvedUiStyle, useSettings } from "@/features/settings";
+import { pathBarLeadingSlot } from "@/shared/slots";
 import {
   useConnections,
   ConnectionDialog,
@@ -40,6 +42,7 @@ import { t } from "@/lang";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import ConfirmationDialog from "@/shared/components/patterns/ConfirmationDialog";
@@ -474,6 +477,54 @@ const SideBar = ({ collapsed, onToggle }: SideBarProps) => {
   // skip rendering it otherwise.
   const showTags = isMacPlatform() && allTags.length > 0;
 
+  // Empty header space drags the window (the traffic lights sit above it under the mac style's
+  // overlay title bar).
+  const header = (
+    <div
+      className={classNames("sidebar_header", collapsed && "collapsed")}
+      data-tauri-drag-region
+    >
+      <IconButton
+        icon={faBars}
+        variant={ICON_BUTTON_VARIANT.BOXED}
+        size={ICON_BUTTON_SIZE.MD}
+        className="collapse_toggle"
+        tooltip={collapsed ? t.sidebar.expand : t.sidebar.collapse}
+        tooltipPlacement={TOOLTIP_PLACEMENT.RIGHT}
+        hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_SIDEBAR])}
+        onClick={onToggle}
+        aria-label={collapsed ? t.sidebar.expand : t.sidebar.collapse}
+      />
+      <IconButton
+        icon={faGear}
+        variant={ICON_BUTTON_VARIANT.BOXED}
+        size={ICON_BUTTON_SIZE.MD}
+        className="settings_toggle"
+        tooltip={t.sidebar.settings}
+        tooltipPlacement={TOOLTIP_PLACEMENT.RIGHT}
+        hotkey={formatBinding(keymap[KEYMAP_ACTION.OPEN_SETTINGS])}
+        onClick={openSettings}
+        aria-label={t.sidebar.settings}
+      />
+      <IconButton
+        icon={faPenToSquare}
+        variant={ICON_BUTTON_VARIANT.BOXED}
+        size={ICON_BUTTON_SIZE.MD}
+        className="edit_toggle"
+        tooltip={editingSidebar ? t.sidebar.doneEditing : t.sidebar.editSidebar}
+        tooltipPlacement={TOOLTIP_PLACEMENT.RIGHT}
+        onClick={toggleEditMode}
+        aria-pressed={editingSidebar}
+        aria-label={
+          editingSidebar ? t.sidebar.doneEditing : t.sidebar.editSidebar
+        }
+      />
+    </div>
+  );
+  const windowsStyle = useResolvedUiStyle() === UI_STYLE_ATTRIBUTE.WINDOWS;
+  const leadingSlot = pathBarLeadingSlot.useNode();
+  const headerSlot = windowsStyle ? leadingSlot : null;
+
   return (
     <div
       ref={sidebarRef}
@@ -485,47 +536,9 @@ const SideBar = ({ collapsed, onToggle }: SideBarProps) => {
       // Drives the alpha of --color-background-sidebar (see theme.css); set by the user in Settings.
       style={{ "--sidebar-opacity": sidebarOpacity } as CSSProperties}
     >
-      {/* Empty header space drags the window (the traffic lights sit above it under the mac
-          style's overlay title bar). */}
-      <div className="sidebar_header" data-tauri-drag-region>
-        <IconButton
-          icon={faBars}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.MD}
-          className="collapse_toggle"
-          tooltip={collapsed ? t.sidebar.expand : t.sidebar.collapse}
-          tooltipPlacement={TOOLTIP_PLACEMENT.RIGHT}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_SIDEBAR])}
-          onClick={onToggle}
-          aria-label={collapsed ? t.sidebar.expand : t.sidebar.collapse}
-        />
-        <IconButton
-          icon={faGear}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.MD}
-          className="settings_toggle"
-          tooltip={t.sidebar.settings}
-          tooltipPlacement={TOOLTIP_PLACEMENT.RIGHT}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.OPEN_SETTINGS])}
-          onClick={openSettings}
-          aria-label={t.sidebar.settings}
-        />
-        <IconButton
-          icon={faPenToSquare}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.MD}
-          className="edit_toggle"
-          tooltip={
-            editingSidebar ? t.sidebar.doneEditing : t.sidebar.editSidebar
-          }
-          tooltipPlacement={TOOLTIP_PLACEMENT.RIGHT}
-          onClick={toggleEditMode}
-          aria-pressed={editingSidebar}
-          aria-label={
-            editingSidebar ? t.sidebar.doneEditing : t.sidebar.editSidebar
-          }
-        />
-      </div>
+      {/* Windows style: the header buttons sit at the start of the address row (see
+          pathBarLeadingSlot); everywhere else they top the sidebar. */}
+      {headerSlot ? createPortal(header, headerSlot) : header}
 
       {groups.order.map((id) => {
         if (id === SIDEBAR_GROUP.TAGS && !showTags) return null;

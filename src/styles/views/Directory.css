@@ -862,3 +862,45 @@ body.is-entry-dragging .drag_ghost {
   height: var(--space-6);
   font-size: var(--space-6);
 }
+
+/* ── Windows 11 File Explorer style ── */
+/* Files as in Explorer: a light-blue hover and selection fill (see --color-windows-* in theme.css)
+   with 4px corners, no frame on list rows, a frame only around the selected grid tile, and the
+   yellow manila folder whatever the accent. */
+:root[data-style="windows"] .directory_page .list .dir_entry_item {
+  border-radius: var(--radius-windows-control);
+}
+
+/* Unselected only: a hovered selection keeps the stronger selected fill. */
+:root[data-style="windows"]
+  .directory_page
+  .list
+  .dir_entry_item:hover:not(.selected),
+:root[data-style="windows"]
+  .directory_page
+  .grid
+  .dir_entry_item:hover:not(.selected) {
+  background-color: var(--color-windows-hover);
+  border-color: transparent;
+}
+
+:root[data-style="windows"] .directory_page .grid .dir_entry_item {
+  border-radius: var(--radius-windows-control);
+}
+
+:root[data-style="windows"] .directory_page .dir_entry_item .icon.is_dir svg,
+:root[data-style="windows"]
+  .directory_page
+  .dir_entry_item:hover
+  .icon.is_dir
+  svg {
+  color: var(--color-windows-folder);
+}
+
+:root[data-style="windows"] .directory_page .list_header button {
+  font-size: var(--font-size-md);
+}
+
+:root[data-style="windows"] .directory_page .list_header button:hover {
+  background-color: var(--color-toolbar-control-hover);
+}

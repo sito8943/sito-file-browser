@@ -7,3 +7,6 @@ export const METADATA_TOOLTIP_DELAY = 600;
 
 // How far before a row enters the viewport it starts loading its thumbnail.
 export const THUMBNAIL_PREFETCH_MARGIN = "300px";
+
+// A local Windows path (drive letter + separator, e.g. C:\Users); those get shell icons per item.
+export const WINDOWS_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;

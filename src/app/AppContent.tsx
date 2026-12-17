@@ -2,7 +2,11 @@ import { useCallback } from "react";
 import { Routes, Route, useLocation } from "react-router";
 
 import { useStateContext } from "@/shared/providers/StateProvider";
+import { hasNativeChrome, isWindowsPlatform } from "@/shared/utils";
+import type { UiStyle } from "@/shared/constants";
 import { TabBar, useTabsShortcuts } from "@/features/tabs";
+import { CaptionButtons } from "@/features/titleBar";
+import { useSettings } from "@/features/settings";
 import PathBar from "@/features/navigation";
 import QuickBar from "@/features/quickbar";
 
@@ -17,7 +21,12 @@ function AppContent() {
   const location = useLocation();
   const { tabs, activeTabId, newTab, closeTab, selectTab } = useStateContext();
 
+  const { settings } = useSettings();
   const onDirectory = location.pathname === ROUTES.directory;
+  // The Windows look on Windows drops the system title bar, so the app draws its caption buttons
+  // at the end of the tab row (see useNativeChrome).
+  const windowsChrome =
+    isWindowsPlatform() && hasNativeChrome(settings.uiStyle as UiStyle);
 
   // Tab keyboard shortcuts live here (always mounted) so Cmd+T works even with the strip hidden.
   const closeActiveTab = useCallback(
@@ -47,6 +56,7 @@ function AppContent() {
     <DirectoryProvider>
       <div className="AppContent">
         <TabBar />
+        {windowsChrome && <CaptionButtons />}
         <div className="tab_content">
           <PathBar />
           {/* Zoom only applies to the directory view, so the quick bar is hidden on Volumes. */}

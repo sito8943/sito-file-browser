@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import type { IconProp } from "@fortawesome/fontawesome-svg-core";
 
 import type { EntryKind } from "@/features/directory/constants";
 
@@ -25,6 +26,9 @@ export type EntryContextMenuProps = {
   // breadcrumbs). Applicable user-defined actions are appended independently of this list.
   // When omitted, the configured context_menu.toml layout remains the source of truth.
   actionIds?: readonly string[];
+  // Only these user-defined actions (by id), for a menu holding part of a toolbar (the Windows
+  // command bar's overflow). All applicable ones when omitted.
+  customActionIds?: readonly string[];
   // Finder tags belong to directory-entry menus, not reduced menus on navigation surfaces.
   showTags?: boolean;
   elementId: string;
@@ -44,4 +48,17 @@ export type TagPickerProps = {
   // The entries the menu acts on (the clicked one, or the whole selection).
   targets: string[];
   onClose: () => void;
+};
+
+// One icon button of the Windows command strip (see CommandStrip); `run` is absent when disabled.
+export type CommandStripItem = {
+  id: string;
+  label: string;
+  icon: IconProp;
+  hotkey?: string;
+  run?: () => void;
+};
+
+export type CommandStripProps = {
+  items: CommandStripItem[];
 };

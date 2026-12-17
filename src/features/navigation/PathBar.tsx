@@ -5,20 +5,25 @@ import IconButton, {
   ICON_BUTTON_SIZE,
   ICON_BUTTON_VARIANT,
 } from "@/shared/components/elements/IconButton";
-import { RECENTS, type ViewMode } from "@/shared/constants";
+import { RECENTS, UI_STYLE_ATTRIBUTE } from "@/shared/constants";
 import { useKeymap, formatBinding, KEYMAP_ACTION } from "@/shared/keymap";
-import { classNames, isTagsPath, tagFromPath, dirname } from "@/shared/utils";
+import { basename, isTagsPath, tagFromPath, dirname } from "@/shared/utils";
 import { useDirectory } from "@/features/directory";
-import { useSettings } from "@/features/settings";
+import { useResolvedUiStyle, useSettings } from "@/features/settings";
 import { t } from "@/lang";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
+import { pathBarLeadingSlot } from "@/shared/slots";
 
 import { usePathBarShortcuts } from "./hooks/usePathBarShortcuts";
 import { recentPathsStore } from "./hooks/useRecentPaths";
 import PathField from "./components/PathField";
+import { CrumbHistory, CrumbHome } from "./components/PathCrumbs";
 import PathSearch from "./components/PathSearch";
 import SearchFilters from "./components/SearchFilters";
-import { SCHEME_PATH_RE, VIEW_OPTIONS, VIEW_USAGE_EVENT } from "./constants";
+import ViewToggles from "./components/ViewToggles";
+import InfoToggle from "./components/InfoToggle";
+import { useViewChoice } from "./hooks/useViewChoice";
+import { SCHEME_PATH_RE } from "./constants";
 import { expandHome } from "./utils";
 
 import {
@@ -26,10 +31,12 @@ import {
   faArrowRight,
   faArrowUp,
   faHouse,
-  faCircleInfo,
 } from "@fortawesome/free-solid-svg-icons";
 
 import "@/styles/components/PathBar.css";
+
+// A plain callback ref (the slot's own function), read once outside render.
+const attachLeadingSlot = pathBarLeadingSlot.attach;
 
 const PathBar = () => {
   const {
@@ -40,10 +47,7 @@ const PathBar = () => {
     canGoForward,
     goBack,
     goForward,
-    view,
-    setView,
     toggleShowHidden,
-    infoPanelOpen,
     toggleInfoPanel,
     search,
     setSearch,
@@ -107,18 +111,19 @@ const PathBar = () => {
     setPath(idx <= 0 ? "/" : trimmed.slice(0, idx));
   };
 
-  // User-initiated view changes only (buttons, hotkey); the per-folder view restored on load
-  // calls setView directly and is not a use of the feature. Re-pressing the active one is no change.
-  const chooseView = (next: ViewMode) => {
-    if (next === view) return;
-    track(VIEW_USAGE_EVENT[next]);
-    setView(next);
-  };
-  // The hotkey cycles through the views in toolbar order.
-  const switchView = () => {
-    const index = VIEW_OPTIONS.findIndex((option) => option.value === view);
-    chooseView(VIEW_OPTIONS[(index + 1) % VIEW_OPTIONS.length].value);
-  };
+  const { switchView } = useViewChoice();
+  // The Windows style moves the view and info toggles to the command bar (QuickBar), as Explorer
+  // does, and names the folder in the search placeholder ("Search Documents").
+  const windowsStyle = useResolvedUiStyle() === UI_STYLE_ATTRIBUTE.WINDOWS;
+  // Real folders show breadcrumbs; Recents and tag views show a plain label instead.
+  const showsCrumbs = path !== RECENTS && !isTagsPath(path);
+  // Windows style: like File Explorer's address box, the breadcrumbs start with the house (Home
+  // moves inside the box) and end with the recent-folders chevron.
+  const homeInBox = windowsStyle && showsCrumbs;
+  const searchPlaceholder =
+    windowsStyle && path && showsCrumbs
+      ? t.pathbar.searchIn(basename(path))
+      : undefined;
 
   const { keymap } = useKeymap();
   // Customizable toolbar (Settings › Appearance › Toolbar): hidden groups keep their shortcuts.
@@ -138,6 +143,10 @@ const PathBar = () => {
 
   return (
     <div className="PathBar">
+      {/* Windows style: the sidebar's header buttons are drawn here, left of Back. */}
+      {windowsStyle && (
+        <div className="path_bar_leading" ref={attachLeadingSlot} />
+      )}
       {settings.showToolbarNavigation && (
         <div className="controls shadow">
           <IconButton
@@ -173,7 +182,7 @@ const PathBar = () => {
         </div>
       )}
 
-      {settings.showToolbarHome && (
+      {settings.showToolbarHome && !homeInBox && (
         <IconButton
           icon={faHouse}
           onClick={goHome}
@@ -191,7 +200,17 @@ const PathBar = () => {
       ) : isTagsPath(path) ? (
         <div className="path_label shadow">{tagFromPath(path)}</div>
       ) : (
-        <PathField key={path} path={path} onCommit={commitPath} />
+        <PathField
+          key={path}
+          path={path}
+          onCommit={commitPath}
+          leading={
+            homeInBox && settings.showToolbarHome ? (
+              <CrumbHome onHome={goHome} />
+            ) : undefined
+          }
+          trailing={homeInBox ? <CrumbHistory /> : undefined}
+        />
       )}
 
       <PathSearch
@@ -199,51 +218,15 @@ const PathBar = () => {
         onChange={setSearch}
         inputRef={searchInputRef}
         onFocusChange={setSearchFocused}
+        placeholder={searchPlaceholder}
       />
 
       {/* Search-result filters live just left of the view toggle, only while a search is active. */}
       {search.trim().length > 0 && <SearchFilters />}
 
-      {/* One group: the mac style draws it as a single segmented pill (PathBar.css). */}
-      {settings.showToolbarViews && (
-        <div className="view_toggles">
-          {VIEW_OPTIONS.map(({ value, icon, label }) => (
-            <IconButton
-              key={value}
-              icon={icon}
-              onClick={() => chooseView(value)}
-              variant={ICON_BUTTON_VARIANT.BOXED}
-              size={ICON_BUTTON_SIZE.LG}
-              tooltip={label()}
-              hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_VIEW])}
-              aria-label={label()}
-              aria-pressed={view === value}
-              className={classNames(
-                "shadow",
-                "view_toggle",
-                view === value && "active",
-              )}
-            />
-          ))}
-        </div>
-      )}
+      {settings.showToolbarViews && !windowsStyle && <ViewToggles />}
 
-      {settings.showToolbarInfo && (
-        <IconButton
-          icon={faCircleInfo}
-          onClick={toggleInfoPanel}
-          variant={ICON_BUTTON_VARIANT.BOXED}
-          size={ICON_BUTTON_SIZE.LG}
-          tooltip={t.pathbar.toggleInfo}
-          hotkey={formatBinding(keymap[KEYMAP_ACTION.TOGGLE_INFO])}
-          aria-label={t.pathbar.toggleInfo}
-          className={classNames(
-            "shadow",
-            "info_toggle",
-            infoPanelOpen && "active",
-          )}
-        />
-      )}
+      {settings.showToolbarInfo && !windowsStyle && <InfoToggle />}
     </div>
   );
 };

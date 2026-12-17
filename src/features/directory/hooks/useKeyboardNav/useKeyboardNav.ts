@@ -8,7 +8,7 @@ import {
 } from "@/shared/hooks/useTypeahead";
 import { USAGE_EVENT, useTrackBurst } from "@/shared/usage";
 
-import type { UseKeyboardNavArgs } from "./types";
+import type { TypeaheadScope, UseKeyboardNavArgs } from "./types";
 
 // Keyboard navigation over the visible entries: arrows move a cursor (and select it), Enter opens,
 // Escape clears, and printable characters drive type-to-find. Disabled while `enabled` is false.
@@ -22,14 +22,30 @@ export const useKeyboardNav = ({
   onTypeaheadChange,
   onColumnForward,
   onColumnBack,
+  typeaheadScope = null,
 }: UseKeyboardNavArgs) => {
+  // The scope offered now, and the one the running query was started in (null: the active list).
+  const offeredScopeRef = useRef(typeaheadScope);
+  useEffect(() => {
+    offeredScopeRef.current = typeaheadScope;
+  }, [typeaheadScope]);
+  const queryScopeRef = useRef<{
+    scope: TypeaheadScope;
+    current: string | null;
+  } | null>(null);
+
   // Type-to-find buffer/timer; this hook only maps its queries onto the entry selection.
   const {
     push: pushTypeahead,
     backspace: popTypeahead,
     clear: clearTypeahead,
     isActive: typeaheadActive,
-  } = useTypeahead({ onChange: onTypeaheadChange });
+  } = useTypeahead({
+    onChange: (query) => {
+      if (!query) queryScopeRef.current = null;
+      onTypeaheadChange(query);
+    },
+  });
   // One count per typed prefix, not per character.
   const countTypeahead = useTrackBurst(USAGE_EVENT.FILES.TYPEAHEAD);
 
@@ -130,7 +146,30 @@ export const useKeyboardNav = ({
     // through matches; longer queries match from the top.
     const typeahead = (char: string) => {
       countTypeahead();
+      const offered = offeredScopeRef.current;
+      if (!typeaheadActive() && offered)
+        queryScopeRef.current = { scope: offered, current: null };
       const query = pushTypeahead(char);
+
+      // A query started after a folder click searches the column it opened.
+      const scoped = queryScopeRef.current;
+      if (scoped) {
+        const { items: scopeItems, onMatch } = scoped.scope;
+        const current = scoped.current
+          ? scopeItems.findIndex((entry) => entry.path === scoped.current)
+          : -1;
+        const match = findTypeaheadMatch(
+          scopeItems,
+          query,
+          typeaheadStartIndex(query, current),
+        );
+        if (match) {
+          scoped.current = match.path;
+          onMatch(match);
+        }
+        return;
+      }
+
       setSelectedIDs((prev) => {
         if (!items.length) return prev;
         const current = prev.length ? indexOf(prev[prev.length - 1]) : -1;
@@ -149,7 +188,14 @@ export const useKeyboardNav = ({
     const backspaceTypeahead = () => {
       const query = popTypeahead();
       if (query === null) return false;
-      if (query)
+      const scoped = queryScopeRef.current;
+      if (query && scoped) {
+        const match = findTypeaheadMatch(scoped.scope.items, query, 0);
+        if (match) {
+          scoped.current = match.path;
+          scoped.scope.onMatch(match);
+        }
+      } else if (query)
         setSelectedIDs((prev) => {
           const match = findTypeaheadMatch(items, query, 0);
           return match ? [match.path] : prev;
@@ -223,10 +269,9 @@ export const useKeyboardNav = ({
     // Capture phase so this runs before the PathBar's bubble-phase keydown — letting an active
     // type-to-find swallow Backspace (via stopImmediatePropagation) before it navigates back.
     document.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown, true);
-      clearTypeahead();
-    };
+    // The query survives a change of listing (a scoped query steps into the column it searches);
+    // it ends on its own timeout, or below when the directory gives up the keyboard.
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
   }, [
     items,
     view,
@@ -241,4 +286,11 @@ export const useKeyboardNav = ({
     typeaheadActive,
     countTypeahead,
   ]);
+
+  // Drop any running query when the directory gives up the keyboard (a dialog, a menu, the preview)
+  // or the view changes, and when it unmounts.
+  useEffect(() => {
+    if (!enabled) clearTypeahead();
+    return () => clearTypeahead();
+  }, [enabled, view, clearTypeahead]);
 };

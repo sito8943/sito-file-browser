@@ -33,7 +33,7 @@ import { useFolderView } from "./hooks/useFolderView";
 import { useMarqueeSelection } from "./hooks/useMarqueeSelection";
 import { useEntryDragMove } from "./hooks/useEntryDragMove";
 import { useNativeDropTarget } from "./hooks/useNativeDropTarget";
-import { useKeyboardNav } from "./hooks/useKeyboardNav";
+import { useKeyboardNav, type TypeaheadScope } from "./hooks/useKeyboardNav";
 import { useClipboardShortcuts } from "./hooks/useClipboardShortcuts";
 import { useZoomShortcuts } from "./hooks/useZoomShortcuts";
 import { useZoomWheel } from "./hooks/useZoomWheel";
@@ -252,11 +252,28 @@ const Directory = () => {
 
   // One selected folder opens a trailing column with its contents (Finder-style). Only once the
   // listing is current: the previous folder's selection must not open a column for the new one.
-  const trailingDir = useMemo(() => {
+  const selectedFolder = useMemo(() => {
     if (!columnMode || !contentCurrent || selectedIDs.length !== 1) return null;
     const entry = sorted.find((item) => item.path === selectedIDs[0]);
     return entry?.metadata.isDir ? entry.path : null;
   }, [columnMode, contentCurrent, selectedIDs, sorted]);
+
+  // Selecting files beside it keeps the last opened folder's column open (and that folder marked)
+  // instead of closing it. Clearing the selection, picking a folder or leaving the folder ends it.
+  // Adjusted during render (state from props).
+  const [openDir, setOpenDir] = useState<string | null>(null);
+  if (selectedFolder && selectedFolder !== openDir) setOpenDir(selectedFolder);
+  else if (openDir && (!columnMode || selectedIDs.length === 0))
+    setOpenDir(null);
+  const keptOpenDir = useMemo(() => {
+    if (selectedFolder || !openDir || !contentCurrent) return null;
+    const byPath = new Map(sorted.map((entry) => [entry.path, entry]));
+    const filesOnly =
+      selectedIDs.length > 0 &&
+      selectedIDs.every((id) => byPath.get(id)?.metadata.isFile);
+    return filesOnly && byPath.get(openDir)?.metadata.isDir ? openDir : null;
+  }, [selectedFolder, openDir, contentCurrent, sorted, selectedIDs]);
+  const trailingDir = selectedFolder ?? keptOpenDir;
 
   const columns = useColumnView({
     fs,
@@ -280,6 +297,42 @@ const Directory = () => {
       else setPath(dir);
     },
     [expectTrailing, revealEntries, setPath],
+  );
+
+  // Column view: a folder the user clicked (in the active column or a side one). While it is the
+  // selected folder, a new type-to-find query searches the column it opened (as if focus moved
+  // there), each match stepping into that column.
+  const [clickedFolder, setClickedFolder] = useState<string | null>(null);
+  const handleEntryClick = useCallback(
+    (id: string, event: React.MouseEvent) => {
+      handleSelect(id, event);
+      setClickedFolder(id);
+    },
+    [handleSelect],
+  );
+  const handleColumnClick = useCallback(
+    (dir: string, target: ColumnTarget | null) => {
+      handleColumnPick(dir, target);
+      setClickedFolder(target?.path ?? null);
+    },
+    [handleColumnPick],
+  );
+  const trailingColumn = columns.trailing;
+  const typeaheadScope = useMemo<TypeaheadScope | null>(
+    () =>
+      clickedFolder &&
+      clickedFolder === selectedFolder &&
+      trailingColumn?.entries
+        ? {
+            items: trailingColumn.entries,
+            onMatch: (entry) =>
+              handleColumnPick(trailingColumn.dir, {
+                path: entry.path,
+                isDir: entry.metadata.isDir,
+              }),
+          }
+        : null,
+    [clickedFolder, selectedFolder, trailingColumn, handleColumnPick],
   );
 
   // Right arrow: step into the trailing column, selecting its first entry like Finder does.
@@ -370,6 +423,7 @@ const Directory = () => {
     onTypeaheadChange: setTypeaheadQuery,
     onColumnForward: handleColumnForward,
     onColumnBack: handleColumnBack,
+    typeaheadScope,
   });
 
   useClipboardShortcuts({
@@ -519,9 +573,10 @@ const Directory = () => {
           }
           selectedIDs={selectedIDs}
           cutPaths={cutPaths}
+          openPath={keptOpenDir}
           renamingID={renamingID}
           contextMenuRef={menu.ref}
-          onSelect={handleSelect}
+          onSelect={handleEntryClick}
           onOpenFile={openFile}
           onRename={fileOps.rename}
           onCancelRename={handleCancelRename}
@@ -597,7 +652,7 @@ const Directory = () => {
             ancestors={columns.ancestors}
             trailing={columns.trailing}
             activePlaceholder={columns.activePlaceholder}
-            onPick={handleColumnPick}
+            onPick={handleColumnClick}
             onOpenFile={openFile}
             onActiveScroll={handleScroll}
           >

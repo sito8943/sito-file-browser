@@ -9,6 +9,7 @@ import { extension } from "@/shared/utils";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import type { ContextMenuLayout } from "@/shared/models";
 
+import { ACTION_SEPARATOR, COMMAND_STRIP_ACTIONS } from "./constants";
 import type {
   EntryAction,
   EntryActionContext,
@@ -99,3 +100,33 @@ export const resolveActionIcon = (
   ctx: EntryActionContext,
 ): IconDefinition =>
   typeof action.icon === "function" ? action.icon(ctx) : action.icon;
+
+// An action list without the given actions. Removing actions can leave separators at the ends or
+// side by side, so those collapse.
+export const omitActions = (
+  ids: readonly string[],
+  omit: readonly string[],
+): string[] => {
+  const omitted = new Set<string>(omit);
+  const rest: string[] = [];
+  for (const id of ids) {
+    if (omitted.has(id)) continue;
+    if (
+      id === ACTION_SEPARATOR &&
+      (rest.length === 0 || rest[rest.length - 1] === ACTION_SEPARATOR)
+    )
+      continue;
+    rest.push(id);
+  }
+  if (rest[rest.length - 1] === ACTION_SEPARATOR) rest.pop();
+  return rest;
+};
+
+// Split an action list for the Windows command strip: the strip's ids in COMMAND_STRIP_ACTIONS order
+// (only those the list holds) and the rest of the list without them.
+export const splitCommandStrip = (
+  ids: readonly string[],
+): { strip: string[]; rest: string[] } => {
+  const strip = COMMAND_STRIP_ACTIONS.filter((id) => ids.includes(id));
+  return { strip, rest: omitActions(ids, strip) };
+};

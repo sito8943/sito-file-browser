@@ -15,3 +15,13 @@
 .QuickBar .zoom_control {
   margin-left: auto;
 }
+
+/* Windows 11 File Explorer style: the command bar, on the commanding layer under the tabs (joined to
+   the active one) and divided from the address row by a hairline. Spans the window (see index.css). */
+:root[data-style="windows"] .QuickBar {
+  margin-bottom: var(--space-0);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--space-0);
+  background-color: var(--color-windows-command);
+  border-bottom: var(--border-width-default) solid var(--color-border-default);
+}

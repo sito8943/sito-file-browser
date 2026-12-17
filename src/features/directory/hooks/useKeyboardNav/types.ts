@@ -17,4 +17,13 @@ export type UseKeyboardNavArgs = {
   // column. Elsewhere Left/Right move the cursor.
   onColumnForward?: () => void;
   onColumnBack?: () => void;
+  // Column view, after a folder was clicked: a new type-to-find query searches the column that
+  // folder opened instead of the active one, and every match is handed to `onMatch` (which steps
+  // into that column). The whole query keeps that scope, even once the column became the active one.
+  typeaheadScope?: TypeaheadScope | null;
+};
+
+export type TypeaheadScope = {
+  items: DirEntry[];
+  onMatch: (entry: DirEntry) => void;
 };

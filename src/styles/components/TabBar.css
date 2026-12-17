@@ -131,3 +131,81 @@
   /* Follow the pointer instantly — no lag between cursor and tab. */
   transition: none;
 }
+
+/* ── Windows 11 File Explorer style ── */
+/* Tabs live in the title row on the base layer (Mica Alt on Windows): flat, 8px top corners, the
+   selected tab merges into the address row below it (same commanding-layer fill, no frame), the
+   others are transparent with a hover fill and a hairline divider between them. Empty space in the
+   row drags the window (data-tauri-drag-region). */
+:root[data-style="windows"] .TabBar {
+  align-items: flex-end;
+  min-height: var(--size-windows-titlebar);
+  margin-bottom: var(--space-0);
+  padding-inline: var(--space-2) var(--space-0);
+  gap: var(--space-0);
+}
+
+:root[data-style="windows"] .TabBar .tab_strip {
+  align-items: flex-end;
+  align-self: stretch;
+  gap: var(--space-0);
+  padding-block: var(--space-0);
+  margin-block: var(--space-0);
+}
+
+:root[data-style="windows"] .TabBar .TabItem {
+  position: relative;
+  flex: 1 1 var(--size-tab-max-width);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-3);
+  border: none;
+  border-radius: var(--radius-windows-overlay) var(--radius-windows-overlay)
+    var(--space-0) var(--space-0);
+  background-color: transparent;
+  color: var(--color-text-primary);
+}
+
+:root[data-style="windows"] .TabBar .TabItem:hover {
+  background-color: var(--color-toolbar-control-hover);
+}
+
+:root[data-style="windows"] .TabBar .TabItem.active {
+  background-color: var(--color-windows-command);
+  border: none;
+  color: var(--color-text-primary);
+}
+
+/* Hairline between two resting tabs; hidden next to the selected or hovered one. */
+:root[data-style="windows"] .TabBar .TabItem:not(.active):not(:hover)::after {
+  content: "";
+  position: absolute;
+  right: var(--space-0);
+  top: 25%;
+  height: 50%;
+  width: var(--border-width-default);
+  background-color: var(--color-border-default);
+}
+
+:root[data-style="windows"] .TabBar .TabItem:has(+ .TabItem.active)::after,
+:root[data-style="windows"] .TabBar .TabItem:has(+ .TabItem:hover)::after {
+  display: none;
+}
+
+:root[data-style="windows"] .TabBar .TabItem .tab_close {
+  opacity: 1;
+}
+
+:root[data-style="windows"] .TabBar .tab_new {
+  align-self: center;
+  margin-inline: var(--space-1);
+}
+
+:root[data-style="windows"] .TabBar .tab_new .IconButton {
+  border: none;
+  border-radius: var(--radius-windows-control);
+  background-color: transparent;
+  color: var(--color-text-primary);
+}
+
+:root[data-style="windows"] .TabBar .tab_new .IconButton:hover:not(:disabled) {
+  background-color: var(--color-toolbar-control-hover);
+}

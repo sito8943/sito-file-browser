@@ -20,7 +20,8 @@ pub struct AppSettings {
     theme: String,
     // Accent hue: "system" (macOS accent), "blue", "navy", "red", "teal", or "gold".
     accent_color: String,
-    // Interface style: "sito" (app look) or "native" (follow the OS design; macOS only).
+    // Interface style: "sito" (app look), "native" (follow the OS design: macOS or Windows) or
+    // "windows" (Windows 11 File Explorer look on any platform).
     ui_style: String,
     // Default folder zoom multiplier (1.0 = 100%) for folders without their own saved zoom.
     default_zoom: f64,

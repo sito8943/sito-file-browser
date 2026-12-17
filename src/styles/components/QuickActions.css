@@ -89,3 +89,96 @@
   .quick_action_menu_label:hover {
   background-color: var(--color-toolbar-control-hover);
 }
+
+/* Windows 11 File Explorer style: command bar buttons are flat (no surface at rest), 4px corners,
+   subtle fill on hover and pressed; separators are short hairlines between the groups (New |
+   Cut Copy Paste Rename Share Delete | Sort View). */
+:root[data-style="windows"] .QuickBar .Button.IconButton,
+:root[data-style="windows"] .QuickBar .quick_actions .quick_action_menu_label {
+  min-height: var(--size-windows-control);
+  border-color: transparent;
+  border-radius: var(--radius-windows-control);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+}
+
+:root[data-style="windows"] .QuickBar .Button.IconButton:hover:not(:disabled),
+:root[data-style="windows"]
+  .QuickBar
+  .quick_actions
+  .quick_action_menu_label:hover {
+  background-color: var(--color-toolbar-control-hover);
+}
+
+:root[data-style="windows"] .QuickBar .Button.IconButton:active:not(:disabled) {
+  background-color: var(--color-toolbar-control-active);
+}
+
+:root[data-style="windows"] .QuickBar .quick_actions .quick_action_separator {
+  height: var(--size-icon-medium);
+  margin-inline: var(--space-1);
+  background-color: var(--color-border-default);
+}
+
+/* Windows command bar (CommandBar): New ▾ | Cut Copy Paste Rename Delete | Sort ▾ View ▾ | …
+   Icon buttons are wider than tall, the labelled menus end in a small chevron, and the separators
+   are taller hairlines. */
+:root[data-style="windows"] .QuickBar .command_bar {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+}
+
+:root[data-style="windows"] .QuickBar .command_bar .quick_action_group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+:root[data-style="windows"] .QuickBar .command_bar .Button.IconButton {
+  min-width: var(--size-windows-command-button);
+}
+
+:root[data-style="windows"] .QuickBar .command_bar .quick_action_menu_label {
+  gap: var(--space-2);
+  padding-inline: var(--space-2-5);
+}
+
+:root[data-style="windows"]
+  .QuickBar
+  .command_bar
+  .quick_action_menu_label
+  .Icon:last-child {
+  width: var(--size-icon-small);
+  color: var(--color-text-secondary);
+}
+
+:root[data-style="windows"] .QuickBar .command_bar .quick_action_separator {
+  height: var(--size-windows-command-separator);
+  margin-inline: var(--space-2);
+}
+
+/* Actions beyond the fixed commands: shown while they fit, the rest moved to the "…" menu
+   (useOverflowCount). Only this part shrinks; it clips, and what does not fit is hidden in place
+   so measuring never moves anything. */
+:root[data-style="windows"] .QuickBar .command_bar > * {
+  flex-shrink: 0;
+}
+
+:root[data-style="windows"] .QuickBar .command_bar > .command_bar_extras {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow: hidden;
+}
+
+:root[data-style="windows"] .QuickBar .command_bar .command_bar_slot {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+:root[data-style="windows"] .QuickBar .command_bar .overflowed {
+  visibility: hidden;
+}

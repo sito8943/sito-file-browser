@@ -10,6 +10,7 @@ import {
   UI_STYLE,
 } from "@/shared/constants";
 import { isMacPlatform } from "@/shared/keymap";
+import { isWindowsPlatform } from "@/shared/utils";
 import { t } from "@/lang";
 
 import { ZOOM_OPTIONS } from "../components/SettingsDialog/constants";
@@ -198,24 +199,25 @@ export const SETTINGS_SCHEMA: readonly SettingDescriptor[] = [
       { value: THEME.DARK, label: t.settings.themeDark },
     ],
   },
-  // Native style only exists for macOS today, so the row is offered there only (elsewhere the stored
-  // value is ignored by useUiStyle).
-  ...(isMacPlatform()
-    ? [
-        {
-          kind: SETTING_KIND.SELECT,
-          key: "uiStyle",
-          section: SETTINGS_SECTION.APPEARANCE,
-          subsection: () => t.settings.subsections.theme,
-          label: () => t.settings.uiStyle,
-          hint: () => t.settings.uiStyleHint,
-          options: () => [
-            { value: UI_STYLE.SITO, label: t.settings.uiStyleSito },
-            { value: UI_STYLE.NATIVE, label: t.settings.uiStyleNative },
-          ],
-        } satisfies SettingDescriptor,
-      ]
-    : []),
+  // Style: Sito, the OS's own look where there is one (macOS, Windows) and the Windows Explorer look
+  // everywhere else. On Windows "native" already is the Windows look, so it isn't offered twice.
+  {
+    kind: SETTING_KIND.SELECT,
+    key: "uiStyle",
+    section: SETTINGS_SECTION.APPEARANCE,
+    subsection: () => t.settings.subsections.theme,
+    label: () => t.settings.uiStyle,
+    hint: () => t.settings.uiStyleHint,
+    options: () => [
+      { value: UI_STYLE.SITO, label: t.settings.uiStyleSito },
+      ...(isMacPlatform()
+        ? [{ value: UI_STYLE.NATIVE, label: t.settings.uiStyleNative }]
+        : []),
+      isWindowsPlatform()
+        ? { value: UI_STYLE.NATIVE, label: t.settings.uiStyleWindows }
+        : { value: UI_STYLE.WINDOWS, label: t.settings.uiStyleWindows },
+    ],
+  },
   {
     kind: SETTING_KIND.CUSTOM,
     key: "accentColor",

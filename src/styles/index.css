@@ -174,6 +174,88 @@ body.sidebar-resizing .App {
   margin-bottom: var(--space-5);
 }
 
+/* Windows 11 File Explorer arrangement (data-style="windows"): the tab row (title bar), the command
+   bar and the address row span the whole window above the navigation pane and the files, as in
+   Explorer (the command bar joins the active tab; the address row sits on the content layer). The bars keep their DOM place inside AppContent: AppContent and its tab_content step
+   out of the box tree (display: contents) so the bars and the page become cells of the .App grid.
+   The third column holds the caption buttons when the app draws its own title bar. */
+:root[data-style="windows"] .App {
+  grid-template-columns:
+    var(--sidebar-width, var(--size-sidebar-expanded))
+    1fr auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "tabs tabs caption"
+    "quick quick quick"
+    "path path path"
+    "side page page";
+  background-color: var(--color-windows-titlebar);
+}
+
+:root[data-style="windows"] .App.collapsed {
+  grid-template-columns: var(--size-sidebar-collapsed) 1fr auto;
+}
+
+:root[data-style="windows"] .App > .AppContent,
+:root[data-style="windows"] .AppContent .tab_content {
+  display: contents;
+}
+
+:root[data-style="windows"] .App .TabBar {
+  grid-area: tabs;
+}
+
+:root[data-style="windows"] .App .CaptionButtons {
+  grid-area: caption;
+}
+
+:root[data-style="windows"] .App .PathBar {
+  grid-area: path;
+}
+
+:root[data-style="windows"] .App .QuickBar {
+  grid-area: quick;
+}
+
+/* Navigation pane and files share the content layer, split by a divider (no gutter, no panels). */
+:root[data-style="windows"] .App > .SideBar {
+  grid-area: side;
+  height: auto;
+  min-height: 0;
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  border-right: var(--border-width-default) solid var(--color-border-default);
+}
+
+:root[data-style="windows"] .App .Page {
+  grid-area: page;
+  min-height: 0;
+  background-color: var(--color-background-app);
+}
+
+/* The resize handle rides the pane's edge inside its grid cell instead of spanning the window
+   (it would cover the title, address and command rows otherwise). */
+:root[data-style="windows"] .App > .SidebarResizeHandle {
+  grid-area: side;
+  position: relative;
+  top: auto;
+  left: auto;
+  height: auto;
+  justify-self: end;
+}
+
+/* Fluent focus visual: a 2px stroke in the text colour around keyboard-focused controls. Text
+   fields are left out: Fluent marks a focused field with its accent underline, not a ring. */
+:root[data-style="windows"] :focus-visible:not(input, textarea, select) {
+  outline: var(--size-windows-focus-stroke) solid var(--color-windows-focus);
+  outline-offset: var(--space-0-25);
+}
+
+/* Inactive window: title-bar content dims, as the system title bar does (title bar guidelines). */
+:root[data-style="windows"][data-window-active="false"] .TabBar,
+:root[data-style="windows"][data-window-active="false"] .CaptionButtons {
+  opacity: 0.6;
+}
+
 .grid {
   width: 100%;
   display: flex;

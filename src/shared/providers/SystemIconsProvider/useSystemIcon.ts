@@ -7,8 +7,9 @@ import {
 
 import { SystemIconsContext } from "./SystemIconsContext";
 
-// The asset URL of a macOS system icon, or undefined while it loads, when it can't be rendered, when
-// `key` is null, or when system icons are off (Sito style / not macOS). Starts the load on first use.
+// The asset URL of a system icon (macOS / Windows), or undefined while it loads, when it can't be
+// rendered, when `key` is null, or when system icons are off (Sito style, or a platform look off its
+// own OS). Starts the load on first use.
 export const useSystemIcon = (
   key: string | null,
   size: number,

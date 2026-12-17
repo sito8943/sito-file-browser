@@ -185,6 +185,8 @@ export const en = {
     toggleInfo: "Toggle info panel",
     search: "Search",
     searchPlaceholder: "Search in folder",
+    // Windows style search placeholder, naming the folder as Explorer does.
+    searchIn: (folder: string) => `Search ${folder}`,
     recentSearches: "Recent searches",
     clearRecents: "Clear",
     recentFolders: "Recent folders",
@@ -200,6 +202,11 @@ export const en = {
   quickbar: {
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
+    // Windows command bar (File Explorer's labelled menus and its overflow button).
+    new: "New",
+    sort: "Sort",
+    view: "View",
+    seeMore: "See more",
     zoomLevel: (percent: number) => `Zoom: ${percent}%`,
   },
   filters: {
@@ -237,6 +244,13 @@ export const en = {
     recents: "Recents",
     newTab: "New tab",
     closeTab: "Close tab",
+  },
+  // Caption buttons of the app's own title bar (Windows look on Windows).
+  titleBar: {
+    minimize: "Minimize",
+    maximize: "Maximize",
+    restore: "Restore Down",
+    close: "Close",
   },
   // macOS menu bar. Title case and a trailing ellipsis when the item opens a window (HIG).
   menuBar: {
@@ -695,9 +709,10 @@ export const en = {
     themeDark: "Dark",
     uiStyle: "Style",
     uiStyleHint:
-      "Use Sito's own look, or match macOS (system font and selection colours). Pick the System accent to follow your macOS accent colour.",
+      "Use Sito's own look, match macOS (system font and selection colours; pick the System accent to follow your macOS accent colour), or Windows 11 File Explorer (Fluent colours, command bar and status bar; Mica and system icons on Windows).",
     uiStyleSito: "Sito",
     uiStyleNative: "macOS",
+    uiStyleWindows: "Windows",
     accent: "Accent colour",
     accentHint: "The highlight colour for selection, focus, and links.",
     accents: {
