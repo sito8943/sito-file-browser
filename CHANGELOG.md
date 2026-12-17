@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.25.0]
+
+### Added
+
+- Windows interface style (Settings › Appearance › Style › Windows, also the native style on Windows): the app follows the Windows 11 File Explorer design. Fluent colours and shapes, Mica title bar with the tabs and Windows' own minimize, maximize and close buttons, Segoe Fluent icons and Windows' own file and folder icons, yellow folders (`26027a4`)
+- Windows style command bar like Explorer's: New ▾, Cut / Copy / Paste / Rename / Delete, Sort ▾ and View ▾ (views and zoom), followed by your other actions while they fit; the rest go to the "…" menu (`26027a4`)
+- Windows style address row under the command bar: Home and a recent-folders arrow inside the path box, a wider search that names the folder, and the sidebar buttons at its start (`26027a4`)
+- Windows 11 context menu: Cut, Copy, Paste, Rename and Delete as an icon strip at the top (`26027a4`)
+- Column view: selecting files keeps the opened folder's column open and marks that folder; after clicking a folder, typing searches the column it opened; tagged folders keep their colour in every column (`5dc4f54`)
+
+### Fixed
+
+- Dropdowns in Settings are readable in the dark macOS style (`bff0df1`)
+
 ## [0.24.0]
 
 ### Added
