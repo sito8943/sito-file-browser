@@ -338,3 +338,30 @@ export type ViewMode = (typeof VIEW_MODE)[keyof typeof VIEW_MODE];
   block or race that reveal. Network checks wait `UPDATE_CHECK_STARTUP_DELAY_MS`.
 - First-run vs update is decided by `lastSeenVersion`: `""` → fresh install (welcome guide);
   older than `getVersion()` → what's-new toast. Only one of the two fires.
+
+---
+
+## 16) UI States (Mandatory)
+
+Every view that loads or sends data designs five states: loading, empty, error, overflow, loaded. Build the shared pieces once in `@sito/ui` (delayed spinner, skeleton, empty state, error state) and reuse them; don't hand-roll them per app.
+
+- Loading keeps the page shell (nav, title, search, labels); only the box holding the data shows loading. No full-screen spinner that hides the layout.
+- Spinners wait ~500 ms before showing and stay at least ~200 ms once shown (no blink).
+- Long operations (sync, import/export, backup, batch actions) say what they are doing and how far along (step text, "3 of 10").
+- Skeletons copy the real content's size and columns (no layout shift); never skeleton static text.
+- Refetch keeps the old data on screen (faded / `placeholderData`), never back to the skeleton.
+- Cheap toggles (mark done, star, archive) are optimistic, with rollback plus a visible message on failure. Never optimistic for deletes or file moves.
+- Data starts as `undefined`/`null` (loading), not `[]` (folder really empty). An error never falls back to `[]` and never shows the empty state.
+- Empty states have three kinds:
+  - first use: short headline, one sentence on what goes here, one button that does it;
+  - no results: show the query and a "Clear" button;
+  - all done: say so.
+- Errors say what failed in plain words and whose fault it is, offer Retry, and after a failed retry show an error ID with a copy button. Only the broken box shows the error; partial failures say how many failed and leave a persistent marker (not only a toast).
+- Submit buttons: spinner inside, stable width, ignore repeat clicks until the answer arrives.
+- A failed save keeps everything typed; the error goes at the top and retry is one click.
+- Validate on blur or submit, not while typing; clear the error the moment it is fixed.
+- Errors are never color-only: icon + message, `aria-invalid` + `aria-describedby`.
+- Imperfect data: missing icon → fallback icon; missing amount → "Not set"; totals sum only known values. Never render `undefined` or `NaN`.
+- Numbers: exact under 1,000, compact above when space is tight (`Intl.NumberFormat`).
+- Overflow: long unbroken text (URLs, file names) uses `overflow-wrap: anywhere` and clamps to 2 lines; ellipsis in flex rows needs `min-width: 0` on the shrinking child.
+- Plurals: zero/one/many get their own strings (i18next `_zero`/`_one`/`_other`), never "1 results".
