@@ -1010,6 +1010,29 @@ export const en = {
     moving: "Moving…",
     deleting: "Moving to Trash…",
     deletingPermanently: "Deleting…",
+    // Batch progress with the item being worked on ("Copying 3 of 10…").
+    copyingCount: (n: number, total: number) => `Copying ${n} of ${total}…`,
+    movingCount: (n: number, total: number) => `Moving ${n} of ${total}…`,
+    deletingCount: (n: number, total: number) =>
+      `Moving ${n} of ${total} to Trash…`,
+    deletingPermanentlyCount: (n: number, total: number) =>
+      `Deleting ${n} of ${total}…`,
+    // One toast for a batch where some items failed.
+    batchPartial: {
+      copy: (done: number, total: number, failed: number) =>
+        `Copied ${done} of ${total} items. ${failed} ${failed === 1 ? "item" : "items"} failed`,
+      move: (done: number, total: number, failed: number) =>
+        `Moved ${done} of ${total} items. ${failed} ${failed === 1 ? "item" : "items"} failed`,
+      trash: (done: number, total: number, failed: number) =>
+        `Moved ${done} of ${total} items to Trash. ${failed} ${failed === 1 ? "item" : "items"} failed`,
+      delete: (done: number, total: number, failed: number) =>
+        `Deleted ${done} of ${total} items. ${failed} ${failed === 1 ? "item" : "items"} failed`,
+      restore: (done: number, total: number, failed: number) =>
+        `Restored ${done} of ${total} items. ${failed} ${failed === 1 ? "item" : "items"} failed`,
+    },
+    // Failure-details dialog title and the status-bar marker that opens it.
+    failedCount: (n: number) => `${n} ${n === 1 ? "item" : "items"} failed`,
+    showFailures: "Show what failed",
     showingHidden: "Showing hidden files",
     hidingHidden: "Hiding hidden files",
     copied: (label: string) => `Copied ${label}`,

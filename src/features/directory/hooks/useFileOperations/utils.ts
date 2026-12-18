@@ -2,7 +2,8 @@ import { basename, dirname } from "@/shared/utils";
 import { t } from "@/lang";
 import type { FileSystemManager } from "@/shared/managers/FileSystemManager";
 import type { HistoryEntry } from "../useHistory";
-import type { Transfer } from "./types";
+import { PROGRESS_LABELS } from "./constants";
+import type { ProgressOperation, Transfer } from "./types";
 
 // Replace the final segment of a path with `newName`, keeping its parent folder. Handles both
 // "/" and "\" separators.
@@ -109,3 +110,14 @@ export const renameHistoryEntry = (
     await fs.rename(`${dir}/${oldName}`, newName);
   },
 });
+
+// Status-bar label for item `index` (0-based) of a batch of `total`: "Copying 3 of 10…", or the
+// plain label for a single item.
+export const progressLabel = (
+  operation: ProgressOperation,
+  index: number,
+  total: number,
+) => {
+  const labels = PROGRESS_LABELS[operation];
+  return total > 1 ? labels.counted(index + 1, total) : labels.plain();
+};

@@ -136,6 +136,8 @@ export const USAGE_EVENT = {
     COMPRESS: "archive.compress",
     EXTRACT_PASSWORD: "archive.extract_password",
     CUSTOM_ACTION_RUN: "custom_action.run",
+    // The failure-details dialog of a batch copy/move/delete/restore (toast or status bar).
+    FAILURE_DETAILS: "files.failure_details",
   },
   CONNECTIONS: {
     SFTP_CONNECT: "sftp.connect",

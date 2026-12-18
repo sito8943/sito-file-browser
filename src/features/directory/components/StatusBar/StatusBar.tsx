@@ -1,6 +1,7 @@
 import {
   faSpinner,
   faMagnifyingGlass,
+  faTriangleExclamation,
 } from "@fortawesome/free-solid-svg-icons";
 
 import Button from "@/shared/components/elements/Button";
@@ -31,6 +32,8 @@ const StatusBar = ({
   computingSizes,
   savingSettings,
   progress,
+  failedBatch,
+  onShowFailures,
 }: StatusBarProps) => {
   const loadingPreviews = useImagePreviewLoading();
   const { settings } = useSettings();
@@ -104,6 +107,17 @@ const StatusBar = ({
               />
             </span>
           </span>
+        )}
+        {failedBatch && (
+          <Button
+            unstyled
+            className="count failed_batch"
+            onClick={onShowFailures}
+            title={t.directory.showFailures}
+          >
+            <Icon icon={faTriangleExclamation} />{" "}
+            {t.directory.failedCount(failedBatch.failures.length)}
+          </Button>
         )}
       </div>
       {stats && (
