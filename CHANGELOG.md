@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.26.0]
+
+### Added
+
+- Cmd/Ctrl+P opens the path field to jump to any folder, or to a file's folder with the file selected. Also in the Go menu and the shortcuts list (`cb2e595`)
+- Column view: drag a column's edge to make it wider or narrower. Option/Alt+drag resizes every column and is remembered; double-click the edge to reset (`50dd988`)
+- Batch copy, move, delete and restore report failures once ("Copied 8 of 10 items. 2 items failed") instead of one message per file, and a status-bar marker lists what failed and why until you dismiss it (`762815a`)
+- The status bar shows which item a batch is on ("Copying 3 of 10…") (`762815a`)
+
+### Changed
+
+- Column view selection has square corners, so selected rows read as one band (`27e538b`)
+
+### Fixed
+
+- Dialogs no longer show a white focus ring around the whole window (`3819c19`)
+
 ## [0.25.1]
 
 ### Security
