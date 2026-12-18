@@ -1,7 +1,15 @@
+import type { CSSProperties } from "react";
+
 import { SFTP_SCHEME } from "@/shared/constants";
 import { DirEntry } from "@/shared/models";
 
 import { sortEntries, type Sort } from "../../sort";
+
+import {
+  COLUMN_PANE_MAX_WIDTH,
+  COLUMN_PANE_MIN_WIDTH,
+  COLUMN_PANE_WIDTH_STORAGE_KEY,
+} from "./constants";
 
 const stripTrailingSlashes = (path: string) => path.replace(/\/+$/, "");
 
@@ -53,3 +61,21 @@ export const visibleColumnEntries = (
     entries.filter((entry) => showHidden || !entry.name.startsWith(".")),
     sort,
   );
+
+// Keep a dragged column width within the allowed range.
+export const clampColumnWidth = (width: number) =>
+  Math.min(COLUMN_PANE_MAX_WIDTH, Math.max(COLUMN_PANE_MIN_WIDTH, width));
+
+// The stored all-columns width, or null when unset or unreadable.
+export const readStoredColumnWidth = (): number | null => {
+  const stored = Number(localStorage.getItem(COLUMN_PANE_WIDTH_STORAGE_KEY));
+  return Number.isFinite(stored) && stored > 0
+    ? clampColumnWidth(stored)
+    : null;
+};
+
+// Inline style for a column: a resized width overrides the token through a custom property.
+export const columnWidthStyle = (width: number | undefined) =>
+  (width === undefined
+    ? undefined
+    : { "--column-pane-width": `${width}px` }) as CSSProperties | undefined;

@@ -1,4 +1,5 @@
 import type { ReactNode, UIEvent } from "react";
+import type { useDrag } from "@use-gesture/react";
 
 import { DirEntry } from "@/shared/models";
 
@@ -37,7 +38,22 @@ export type ColumnBrowserProps = {
 
 export type ColumnPaneProps = {
   column: ColumnData;
+  // Resized width in px; undefined keeps the default token width.
+  width?: number;
   colorfulFileTypes: boolean;
   onPick: ColumnPick;
   onOpenFile: (entry: DirEntry) => void;
+};
+
+// Per-folder column widths in px (session only), keyed by the column's folder.
+export type ColumnWidths = Record<string, number>;
+
+// Measured at the start of a resize drag.
+export type ColumnResizeSnapshot = { dir: string; width: number };
+
+export type ColumnResizeHandleProps = {
+  dir: string;
+  // The useColumnPaneResize drag binder, called with the column's folder.
+  bind: (dir: string) => ReturnType<ReturnType<typeof useDrag>>;
+  onReset: (dir: string, all: boolean) => void;
 };

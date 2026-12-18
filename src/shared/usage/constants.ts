@@ -106,6 +106,8 @@ export const USAGE_EVENT = {
     COLUMN: "view.column",
     // A click in a column-view side pane (an ancestor or the trailing preview column).
     COLUMN_NAVIGATE: "view.column.navigate",
+    // A drag on a column-view column edge that changed its width.
+    COLUMN_RESIZE: "view.column.resize",
     ZOOM: "zoom.directory",
   },
   SIDEBAR: {

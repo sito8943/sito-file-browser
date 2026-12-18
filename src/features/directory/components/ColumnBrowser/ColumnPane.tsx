@@ -13,7 +13,7 @@ import { EntryIcon } from "../DirEntry/EntryIcon";
 import { NO_TAGS } from "../EntriesView/constants";
 
 import { NO_FOLDER_THUMBNAILS, NO_IMAGE, noop } from "./constants";
-import { sameDir } from "./utils";
+import { columnWidthStyle, sameDir } from "./utils";
 import type { ColumnPaneProps } from "./types";
 
 // A read-only side column of the column view (an ancestor or the trailing column). It only
@@ -21,6 +21,7 @@ import type { ColumnPaneProps } from "./types";
 // rename, drag and context menus stay in the active column, which is the regular listing.
 const ColumnPane = ({
   column,
+  width,
   colorfulFileTypes,
   onPick,
   onOpenFile,
@@ -62,6 +63,8 @@ const ColumnPane = ({
     <div
       ref={paneRef}
       className="column_pane column_pane_side"
+      style={columnWidthStyle(width)}
+      data-column-dir={dir}
       role="listbox"
       aria-label={basename(dir)}
       // A press here must not start the directory's rubber-band selection: side entries aren't

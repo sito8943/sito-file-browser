@@ -966,6 +966,7 @@ export const en = {
   },
   directory: {
     entriesLabel: "Files and folders",
+    resizeColumn: "Resize column",
     find: "Find",
     columns: {
       name: "Name",
