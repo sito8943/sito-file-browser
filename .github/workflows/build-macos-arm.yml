@@ -1,13 +1,22 @@
 name: Build macOS (Apple Silicon)
 
-# Builds the unsigned Apple Silicon (arm64) .dmg. Built ON macOS 14 (Sonoma) with a minimum system
-# version of 14.0 (see tauri.conf.json > bundle.macOS), so the SINGLE arm64 .dmg runs on both
-# Sonoma (macOS 14) and Sequoia (macOS 15) — no separate per-OS build is needed. Runs when you
-# publish a GitHub Release (the .dmg is attached to it), or manually from the Actions tab.
+# Builds the unsigned Apple Silicon (arm64) .dmgs, one per macOS flavour:
+#   - standard: built on macOS 15 with a minimum of 14.0 (tauri.conf.json > bundle.macOS), so it
+#     runs on Sonoma, Sequoia and later. Named `..._aarch64.dmg`.
+#   - tahoe: built on macOS 26 (Tahoe) with the macOS 26 SDK and a minimum of 26.0. Named
+#     `..._aarch64_tahoe.dmg`; the Homebrew cask hands it to Tahoe and newer.
+# Runs when you publish a GitHub Release (the .dmgs are attached to it), or manually from the
+# Actions tab: give `release_tag` to (re)attach the .dmgs to an existing release, e.g. when a
+# release run was cancelled.
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to build and attach to (e.g. v0.26.0). Empty = artifacts only.
+        required: false
+        default: ""
 
 concurrency:
   group: build-macos-arm-${{ github.ref }}
@@ -18,14 +27,34 @@ permissions:
 
 jobs:
   build:
-    # Sonoma Apple Silicon runner. Building on the OLDER supported OS maximises forward
-    # compatibility: the resulting arm64 binary also runs on Sequoia.
-    # macos-15: from 2026-11-05 GitHub rejects macos-14 jobs ("The configuration
-    # 'macos-14-arm64-us-default' is not supported").
-    runs-on: macos-15
+    name: build (${{ matrix.flavor }})
+    strategy:
+      # One flavour's runner shortage or failure must not cancel the other.
+      fail-fast: false
+      matrix:
+        include:
+          # Building on the OLDER supported OS maximises forward compatibility.
+          # macos-15: from 2026-11-05 GitHub rejects macos-14 jobs ("The configuration
+          # 'macos-14-arm64-us-default' is not supported").
+          - flavor: standard
+            runner: macos-15
+            tauri_config: "{}"
+            dmg_suffix: ""
+          - flavor: tahoe
+            runner: macos-26
+            tauri_config: '{"bundle":{"macOS":{"minimumSystemVersion":"26.0"}}}'
+            dmg_suffix: _tahoe
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Set on release runs and on manual runs given a tag; empty = artifacts only.
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+      DMG_DIR: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # A manual backfill builds the released code, not the branch it was started from.
+          ref: ${{ inputs.release_tag || github.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -61,19 +90,30 @@ jobs:
         env:
           VITE_USAGE_URL: https://api.usage.sito8943.com
           VITE_USAGE_KEY: ${{ secrets.VITE_USAGE_KEY }}
-        run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg
+          TAURI_CONFIG_OVERRIDE: ${{ matrix.tauri_config }}
+        run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg --config "$TAURI_CONFIG_OVERRIDE"
 
-      # Manual runs have no release to attach to → keep the .dmg as a downloadable artifact.
+      # `..._aarch64.dmg` → `..._aarch64_tahoe.dmg`, so the cask can tell the flavours apart.
+      - name: Name DMG by flavour
+        if: matrix.dmg_suffix != ''
+        env:
+          DMG_SUFFIX: ${{ matrix.dmg_suffix }}
+        run: |
+          for f in "$DMG_DIR"/*_aarch64.dmg; do mv "$f" "${f%.dmg}${DMG_SUFFIX}.dmg"; done
+          ls "$DMG_DIR"
+
+      # Always keep the .dmg as a downloadable artifact (the only output of a plain manual run).
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sito-file-browser-macos-arm
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          name: sito-file-browser-macos-arm-${{ matrix.flavor }}
+          path: ${{ env.DMG_DIR }}/*.dmg
           if-no-files-found: error
 
-      # Release runs → attach the .dmg to the published release.
+      # Release runs (or manual runs given a tag) → attach the .dmg to that release.
       - name: Attach DMG to release
-        if: github.event_name == 'release'
+        if: env.RELEASE_TAG != ''
         uses: softprops/action-gh-release@v2
         with:
-          files: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: ${{ env.DMG_DIR }}/*.dmg
