@@ -89,6 +89,7 @@ export const MENU_BAR_SECTIONS: readonly MenuBarSection[] = [
       actionEntry(KEYMAP_ACTION.NAV_UP, () => t.menuBar.enclosingFolder),
       SEPARATOR,
       actionEntry(KEYMAP_ACTION.GO_HOME, () => t.menuBar.home),
+      actionEntry(KEYMAP_ACTION.FOCUS_PATH, () => t.menuBar.goToPath),
     ],
   },
   {

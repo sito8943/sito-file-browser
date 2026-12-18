@@ -83,6 +83,10 @@ export const SHORTCUT_SECTIONS: readonly ShortcutSection[] = [
         label: () => t.shortcuts.actions.goHome,
         actions: [KEYMAP_ACTION.GO_HOME],
       },
+      {
+        label: () => t.shortcuts.actions.focusPath,
+        actions: [KEYMAP_ACTION.FOCUS_PATH],
+      },
       { label: () => t.shortcuts.actions.pinned, actions: PINNED_ACTIONS },
     ],
   },

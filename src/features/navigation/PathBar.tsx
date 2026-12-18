@@ -125,6 +125,16 @@ const PathBar = () => {
       ? t.pathbar.searchIn(basename(path))
       : undefined;
 
+  // The focus-path shortcut opens the path field's input. Keyed by path so any navigation
+  // (including committing from the input) drops back to breadcrumbs, like the field's remount.
+  const [editingPath, setEditingPath] = useState<string | null>(null);
+  const pathEditing = editingPath === path;
+  const setPathEditing = useCallback(
+    (editing: boolean) => setEditingPath(editing ? path : null),
+    [path],
+  );
+  const focusPath = useCallback(() => setPathEditing(true), [setPathEditing]);
+
   const { keymap } = useKeymap();
   // Customizable toolbar (Settings › Appearance › Toolbar): hidden groups keep their shortcuts.
   const { settings } = useSettings();
@@ -137,6 +147,7 @@ const PathBar = () => {
     toggleHidden: toggleShowHidden,
     toggleInfo: toggleInfoPanel,
     toggleSearch: focusSearch,
+    focusPath: showsCrumbs ? focusPath : null,
     closeSearch,
     searchActive: searchFocused || search.length > 0,
   });
@@ -204,6 +215,8 @@ const PathBar = () => {
           key={path}
           path={path}
           onCommit={commitPath}
+          editing={pathEditing}
+          onEditingChange={setPathEditing}
           leading={
             homeInBox && settings.showToolbarHome ? (
               <CrumbHome onHome={goHome} />
