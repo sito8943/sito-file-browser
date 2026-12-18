@@ -8,7 +8,9 @@
 #
 # The `app` stanza installs the .app to /Applications; the `binary` stanza symlinks the embedded
 # `sfb` CLI into $(brew --prefix)/bin — which is already on PATH — so `sfb` just works after install.
-# One arm64 .dmg covers both Sonoma (14) and Sequoia (15). Intel Macs are no longer built.
+# The standard arm64 .dmg covers Sonoma (14) and later. When a release also has a Tahoe build
+# (`_aarch64_tahoe.dmg`, macOS 26 SDK), CI renders `on_sequoia :or_older` / `on_tahoe :or_newer`
+# blocks so Tahoe gets that one. Intel Macs are no longer built.
 cask "sito-file-browser" do
   version "0.3.0"
   sha256 :no_check # replaced by CI with the real .dmg sum on release
