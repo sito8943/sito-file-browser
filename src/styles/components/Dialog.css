@@ -50,6 +50,14 @@
   display: none;
 }
 
+/* The focus trap focuses the panel itself on open, and WebKit rings it. The panel is a container,
+   not a control: no ring on it (controls inside keep theirs). Outranks the Windows-style
+   :focus-visible stroke in index.css. */
+.sito-ui-dialog.dialog:focus,
+.sito-ui-dialog.dialog:focus-visible {
+  outline: none;
+}
+
 .sito-ui-dialog.dialog.visible {
   transform: translate(var(--dialog-drag-x), var(--dialog-drag-y)) scale(1);
   opacity: 1;
