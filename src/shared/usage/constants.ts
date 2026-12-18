@@ -106,6 +106,8 @@ export const USAGE_EVENT = {
     COLUMN: "view.column",
     // A click in a column-view side pane (an ancestor or the trailing preview column).
     COLUMN_NAVIGATE: "view.column.navigate",
+    // A drag on a column-view column edge that changed its width.
+    COLUMN_RESIZE: "view.column.resize",
     ZOOM: "zoom.directory",
   },
   SIDEBAR: {
@@ -134,6 +136,8 @@ export const USAGE_EVENT = {
     COMPRESS: "archive.compress",
     EXTRACT_PASSWORD: "archive.extract_password",
     CUSTOM_ACTION_RUN: "custom_action.run",
+    // The failure-details dialog of a batch copy/move/delete/restore (toast or status bar).
+    FAILURE_DETAILS: "files.failure_details",
   },
   CONNECTIONS: {
     SFTP_CONNECT: "sftp.connect",

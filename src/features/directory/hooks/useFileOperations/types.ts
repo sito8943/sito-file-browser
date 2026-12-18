@@ -1,5 +1,7 @@
 import type { ClipboardMode } from "@/features/directory/constants";
 
+import type { BATCH_OPERATION } from "../useBatchFailures";
+
 export type Clipboard = { paths: string[]; mode: ClipboardMode } | null;
 
 // A completed transfer: an item that was at `from` and now lives at `to` (real, conflict-resolved
@@ -17,4 +19,15 @@ export type UseFileOperationsArgs = {
   // Navigate to `destDir` and select `paths` there once its listing loads (drives the clickable
   // "jump to the moved/copied/restored file" toasts). Pass an empty `paths` to just navigate.
   revealEntries: (destDir: string, paths: string[]) => void;
+};
+
+// Batch operations that show a status-bar progress bar (restore has none).
+export type ProgressOperation = Exclude<
+  (typeof BATCH_OPERATION)[keyof typeof BATCH_OPERATION],
+  typeof BATCH_OPERATION.RESTORE
+>;
+
+export type ProgressLabels = {
+  plain: () => string;
+  counted: (n: number, total: number) => string;
 };

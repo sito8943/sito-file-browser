@@ -11,7 +11,8 @@
 .column_browser .column_pane {
   /* Positioned so a row's offsetTop is relative to its column (used to centre the open step). */
   position: relative;
-  flex: 0 0 var(--size-column-pane-width);
+  /* --column-pane-width is set inline once the user resizes the column (useColumnPaneResize). */
+  flex: 0 0 var(--column-pane-width, var(--size-column-pane-width));
   height: 100%;
   min-height: 0;
   overflow-x: hidden;
@@ -21,6 +22,41 @@
      containers, which get no border (borders mark clickable surfaces). */
   box-shadow: inset calc(-1 * var(--border-width-default)) 0 0
     var(--color-border-faint);
+}
+
+/* Draggable right edge of a column. Zero net width (negative margins) so it overlaps the hairline
+   divider without moving the columns; the line shows on hover and while dragging. */
+.column_browser .column_resize_handle {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 var(--space-2);
+  margin-inline: calc(-1 * var(--space-1));
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.column_browser .column_resize_handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--border-width-default);
+  transform: translateX(-50%);
+  background-color: transparent;
+  transition: background-color 0.15s ease-in-out;
+}
+
+.column_browser .column_resize_handle:hover::after,
+.column_browser.resizing .column_resize_handle:active::after {
+  background-color: var(--color-border-default);
+}
+
+.column_browser.resizing,
+.column_browser.resizing * {
+  cursor: col-resize !important;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .column_browser .column_pane_side {
@@ -52,7 +88,8 @@
   padding: 0 var(--space-2);
   background-color: transparent;
   border: var(--border-width-default) solid transparent;
-  border-radius: var(--radius-sm);
+  /* Square rows: stacked selections and the open step read as one band, as in Finder. */
+  border-radius: 0;
   color: var(--color-text-secondary);
   font-family: inherit;
   font-size: var(--font-size-base);
@@ -141,6 +178,12 @@
   padding: 0 var(--space-2);
 }
 
+/* Square rows in the active column too. The doubled :root outranks the list's selected and
+   drag-over radius and the Windows-style row radius (Directory.css), whatever the load order. */
+:root:root .directory_page .column_browser .list .dir_entry_item {
+  border-radius: 0;
+}
+
 .directory_page .column_browser .list .dir_entry_item .icon {
   width: var(--size-column-icon);
   height: var(--size-column-icon);
@@ -158,7 +201,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .column_browser .column_row {
+  .column_browser .column_row,
+  .column_browser .column_resize_handle::after {
     transition: none;
   }
 }

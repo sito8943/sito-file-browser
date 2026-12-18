@@ -4,7 +4,8 @@ import { KEYMAP_ACTION, useHotkey } from "@/shared/keymap";
 import type { UsePathBarShortcutsArgs } from "./types";
 
 // PathBar command shortcuts resolved from the keymap: history navigation (back/forward/up/home),
-// the list/grid view toggle, show-hidden, info panel, and search. Ignored while typing in inputs.
+// the list/grid view toggle, show-hidden, info panel, search, and focus-path.
+// Ignored while typing in inputs unless noted.
 export const usePathBarShortcuts = ({
   goBack,
   goForward,
@@ -14,6 +15,7 @@ export const usePathBarShortcuts = ({
   toggleHidden,
   toggleInfo,
   toggleSearch,
+  focusPath,
   closeSearch,
   searchActive,
 }: UsePathBarShortcutsArgs) => {
@@ -25,6 +27,10 @@ export const usePathBarShortcuts = ({
   useHotkey(KEYMAP_ACTION.TOGGLE_HIDDEN, toggleHidden);
   useHotkey(KEYMAP_ACTION.TOGGLE_INFO, toggleInfo);
   useHotkey(KEYMAP_ACTION.SEARCH, toggleSearch);
+  // Allowed while typing, so it also jumps from the search field to the path field.
+  useHotkey(KEYMAP_ACTION.FOCUS_PATH, () => focusPath?.(), {
+    allowInInput: true,
+  });
   // Plain Backspace has no navigation action, but WKWebView still treats it as browser-history
   // back. Cancel only that native fallback and let registered handlers continue: type-to-find may
   // edit its query, and an explicit user keymap binding may still own the key.

@@ -53,6 +53,32 @@
   text-decoration: underline;
 }
 
+/* Marker for the last batch with failures (stays until dismissed in its details dialog). A
+   button, so it gets a border; icon + text, never colour alone. */
+.directory_page .status_bar .failed_batch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1-5);
+  border: var(--border-width-default) solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  color: var(--color-danger);
+  cursor: pointer;
+  transition: background-color 0.1s ease-in-out;
+}
+
+.directory_page .status_bar .failed_batch:hover {
+  background-color: var(--color-danger-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .directory_page .status_bar .failed_batch {
+    transition: none;
+  }
+}
+
 .directory_page .status_bar .selected {
   color: var(--color-text-secondary);
 }

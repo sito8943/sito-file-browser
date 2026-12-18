@@ -244,6 +244,12 @@ shift = true
 keys = ["f"]
 mod = true
 
+# Open the path field (breadcrumbs → editable input) to type any folder or file path; a file
+# path opens its folder and reveals the file.
+[focus_path]
+keys = ["p"]
+mod = true
+
 # Open a terminal at the selection's folder. Matches VS Code's Ctrl+` (literal Control, all OSes).
 [open_in_terminal]
 keys = ["`"]

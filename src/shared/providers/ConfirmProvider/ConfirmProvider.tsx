@@ -39,6 +39,7 @@ export const ConfirmProvider = ({ children }: { children: ReactNode }) => {
         confirmLabel={options?.confirmLabel}
         cancelLabel={options?.cancelLabel}
         destructive={options?.destructive}
+        extra={options?.extra}
         onConfirm={() => settle(true)}
         onClose={() => settle(false)}
       />

@@ -671,6 +671,8 @@ const Directory = () => {
         computingSizes={computingSizes}
         savingSettings={savingSettings}
         progress={fileOps.progress}
+        failedBatch={fileOps.failedBatch}
+        onShowFailures={fileOps.showFailureDetails}
       />
 
       <EntryContextMenu

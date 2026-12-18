@@ -36,6 +36,7 @@ export const KEYMAP_ACTION = {
   GO_HOME: "go_home",
   TOGGLE_INFO: "toggle_info",
   SEARCH: "search",
+  FOCUS_PATH: "focus_path",
   HELP_SHORTCUTS: "help_shortcuts",
   PINNED_1: "pinned_1",
   PINNED_2: "pinned_2",

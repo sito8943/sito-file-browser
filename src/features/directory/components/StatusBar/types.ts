@@ -1,3 +1,4 @@
+import type { FailedBatch } from "../../hooks/useBatchFailures";
 import type { OperationProgress } from "../../hooks/useFileOperations";
 
 export type StatusBarProps = {
@@ -14,4 +15,7 @@ export type StatusBarProps = {
   savingSettings: boolean;
   // Current copy/move/delete batch, or null when idle.
   progress: OperationProgress | null;
+  // Last batch with failures, kept until dismissed; its marker opens the details dialog.
+  failedBatch: FailedBatch | null;
+  onShowFailures: () => void;
 };

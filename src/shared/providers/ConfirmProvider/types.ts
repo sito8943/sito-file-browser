@@ -9,6 +9,8 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   // Colour the confirm button as a destructive action (e.g. delete).
   destructive?: boolean;
+  // Block content under the message (lists, notes); the message itself is a paragraph.
+  extra?: ReactNode;
 };
 
 export type ConfirmContextValue = {
