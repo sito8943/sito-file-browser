@@ -88,7 +88,8 @@
   padding: 0 var(--space-2);
   background-color: transparent;
   border: var(--border-width-default) solid transparent;
-  border-radius: var(--radius-sm);
+  /* Square rows: stacked selections and the open step read as one band, as in Finder. */
+  border-radius: 0;
   color: var(--color-text-secondary);
   font-family: inherit;
   font-size: var(--font-size-base);
@@ -175,6 +176,12 @@
   height: var(--size-column-row);
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 0 var(--space-2);
+}
+
+/* Square rows in the active column too. The doubled :root outranks the list's selected and
+   drag-over radius and the Windows-style row radius (Directory.css), whatever the load order. */
+:root:root .directory_page .column_browser .list .dir_entry_item {
+  border-radius: 0;
 }
 
 .directory_page .column_browser .list .dir_entry_item .icon {
