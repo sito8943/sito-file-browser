@@ -2,6 +2,9 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Same side/bottom gutters as the directory entries, so the title and list don't touch the
+     sidebar edge. */
+  padding: 0 var(--space-2-5) var(--space-2-5);
 }
 
 .volumes_page .grid .volume_item {

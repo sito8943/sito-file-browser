@@ -279,6 +279,8 @@
   /* Neutral selection fill keeps the palette stable; focus and indicators use the chosen accent. */
   --color-selection-background: #2d3748;
   --color-selection-border: rgba(var(--color-accent-rgb), 0.6);
+  /* Rubber-band box: a faint tint so the entries under it stay visible while selecting. */
+  --color-marquee-background: rgba(var(--color-accent-rgb), 0.12);
   --color-selection-focus: rgba(var(--color-accent-rgb), 0.7);
   --color-selection-indicator: rgba(var(--color-accent-rgb), 0.9);
   /* Soft accent wells: the faint hover fill + its border shared by ghost buttons, menu items and
