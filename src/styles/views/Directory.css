@@ -81,7 +81,7 @@ body.is-entry-dragging .directory_page .dir_entry_item {
   position: absolute;
   z-index: 999;
   pointer-events: none;
-  background-color: var(--color-selection-background);
+  background-color: var(--color-marquee-background);
   border: var(--border-width-default) solid var(--color-selection-border);
   border-radius: var(--radius-xs);
 }
