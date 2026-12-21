@@ -52,6 +52,8 @@ type DirMetadata = {
   modified: TimeSince;
   accessed: TimeSince;
   created: TimeSince;
+  // Finder's "Date Added" (falls back to created where the volume doesn't record it).
+  added: TimeSince;
 };
 
 type DirEntry = {

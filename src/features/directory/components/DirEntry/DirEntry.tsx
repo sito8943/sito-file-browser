@@ -233,6 +233,11 @@ const DirEntryItemComponent = ({
             {formatDate(entry.metadata.created.secs_since_epoch, dateFormat)}
           </h3>
         </div>
+        <div className="date_added">
+          <h3>
+            {formatDate(entry.metadata.added.secs_since_epoch, dateFormat)}
+          </h3>
+        </div>
         <div className="size">
           {entry.size > 0 && <h3>{formatBytes(entry.size)}</h3>}
         </div>

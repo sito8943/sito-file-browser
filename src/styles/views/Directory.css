@@ -54,6 +54,11 @@
   display: none;
 }
 
+.directory_content.hide_col_added .list_header .added,
+.directory_content.hide_col_added .list .dir_entry_item .date_added {
+  display: none;
+}
+
 .directory_content.hide_col_size .list_header .size,
 .directory_content.hide_col_size .list .dir_entry_item .size {
   display: none;
@@ -439,6 +444,7 @@ body.is-entry-dragging .drag_ghost {
 /* List-only columns are hidden in the grid. */
 .directory_page .grid .dir_entry_item .date_modified,
 .directory_page .grid .dir_entry_item .date_created,
+.directory_page .grid .dir_entry_item .date_added,
 .directory_page .grid .dir_entry_item .size,
 .directory_page .grid .dir_entry_item .kind {
   display: none;
@@ -699,13 +705,15 @@ body.is-entry-dragging .drag_ghost {
 }
 
 .directory_page .list .dir_entry_item .date_modified,
-.directory_page .list .dir_entry_item .date_created {
+.directory_page .list .dir_entry_item .date_created,
+.directory_page .list .dir_entry_item .date_added {
   min-width: 0;
   text-align: left;
 }
 
 .directory_page .list .dir_entry_item .date_modified h3,
-.directory_page .list .dir_entry_item .date_created h3 {
+.directory_page .list .dir_entry_item .date_created h3,
+.directory_page .list .dir_entry_item .date_added h3 {
   font-size: var(--font-size-sm);
   font-weight: 400;
   color: var(--color-entry-detail);
@@ -765,6 +773,7 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item:hover .name h3,
 .directory_page .list .dir_entry_item:hover .date_modified h3,
 .directory_page .list .dir_entry_item:hover .date_created h3,
+.directory_page .list .dir_entry_item:hover .date_added h3,
 .directory_page .list .dir_entry_item:hover .size h3,
 .directory_page .list .dir_entry_item:hover .kind h3 {
   color: var(--color-entry-hover-text);
@@ -790,6 +799,7 @@ body.is-entry-dragging .drag_ghost {
 .directory_page .list .dir_entry_item.selected .name h3,
 .directory_page .list .dir_entry_item.selected .date_modified h3,
 .directory_page .list .dir_entry_item.selected .date_created h3,
+.directory_page .list .dir_entry_item.selected .date_added h3,
 .directory_page .list .dir_entry_item.selected .size h3,
 .directory_page .list .dir_entry_item.selected .kind h3 {
   color: var(--color-entry-selected-row-text);

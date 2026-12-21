@@ -8,6 +8,7 @@ export const COLUMN_KEYS: SortKey[] = [
   SORT_KEY.NAME,
   SORT_KEY.MODIFIED,
   SORT_KEY.CREATED,
+  SORT_KEY.ADDED,
   SORT_KEY.SIZE,
   SORT_KEY.KIND,
 ];
@@ -17,6 +18,7 @@ export const COLUMN_TRACK: Record<SortKey, string> = {
   [SORT_KEY.NAME]: "minmax(var(--list-col-name-min), 2.2fr)",
   [SORT_KEY.MODIFIED]: "minmax(var(--size-list-col-date), 1.4fr)",
   [SORT_KEY.CREATED]: "minmax(var(--size-list-col-date), 1.4fr)",
+  [SORT_KEY.ADDED]: "minmax(var(--size-list-col-date), 1.4fr)",
   [SORT_KEY.SIZE]: "var(--size-list-col-size)",
   [SORT_KEY.KIND]: "var(--size-list-col-kind)",
 };

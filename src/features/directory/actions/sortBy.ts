@@ -11,6 +11,7 @@ const SORT_KEYS = [
   { key: SORT_KEY.NAME, label: () => t.directory.columns.name },
   { key: SORT_KEY.MODIFIED, label: () => t.directory.columns.modified },
   { key: SORT_KEY.CREATED, label: () => t.directory.columns.created },
+  { key: SORT_KEY.ADDED, label: () => t.directory.columns.added },
   { key: SORT_KEY.SIZE, label: () => t.directory.columns.size },
   { key: SORT_KEY.KIND, label: () => t.directory.columns.kind },
 ] as const;

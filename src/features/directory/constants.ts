@@ -31,6 +31,7 @@ export const SORT_KEY = {
   NAME: "name",
   MODIFIED: "modified",
   CREATED: "created",
+  ADDED: "added",
   SIZE: "size",
   KIND: "kind",
 } as const;

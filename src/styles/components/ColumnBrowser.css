@@ -195,6 +195,7 @@
 
 .directory_page .column_browser .list .dir_entry_item .date_modified,
 .directory_page .column_browser .list .dir_entry_item .date_created,
+.directory_page .column_browser .list .dir_entry_item .date_added,
 .directory_page .column_browser .list .dir_entry_item .size,
 .directory_page .column_browser .list .dir_entry_item .kind {
   display: none;

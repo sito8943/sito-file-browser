@@ -25,6 +25,9 @@ pub struct DirMetadata {
     pub(crate) modified: SystemTime,
     accessed: SystemTime,
     created: SystemTime,
+    // When the item landed in its current folder (Finder's "Date Added"). Unlike `created`, it is
+    // not copied from an archive or a source volume, so a just-extracted app sorts as new.
+    added: SystemTime,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -44,6 +47,7 @@ pub(crate) fn build_dir_entry(path: PathBuf) -> Result<DirEntry, String> {
     let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let accessed = metadata.accessed().unwrap_or(SystemTime::UNIX_EPOCH);
     let created = metadata.created().unwrap_or(modified);
+    let added = date_added(&path).unwrap_or(created);
     let name = path
         .file_name()
         .unwrap_or(path.as_os_str())
@@ -68,8 +72,97 @@ pub(crate) fn build_dir_entry(path: PathBuf) -> Result<DirEntry, String> {
             modified,
             accessed,
             created,
+            added,
         },
     })
+}
+
+// macOS getattrlist(2) request for ATTR_CMN_ADDEDTIME. Declared here because the libc crate
+// does not export that attribute bit.
+#[cfg(target_os = "macos")]
+const ATTR_BIT_MAP_COUNT: u16 = 5;
+#[cfg(target_os = "macos")]
+const ATTR_CMN_ADDEDTIME: u32 = 0x1000_0000;
+#[cfg(target_os = "macos")]
+const FSOPT_NOFOLLOW: u32 = 0x1;
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+struct AttrList {
+    bitmapcount: u16,
+    reserved: u16,
+    commonattr: u32,
+    volattr: u32,
+    dirattr: u32,
+    fileattr: u32,
+    forkattr: u32,
+}
+
+// Reply layout: total length, then the timespec, packed on 4-byte boundaries.
+#[cfg(target_os = "macos")]
+#[repr(C, packed(4))]
+struct AddedTimeBuf {
+    length: u32,
+    added: libc::timespec,
+}
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn getattrlist(
+        path: *const libc::c_char,
+        attr_list: *mut libc::c_void,
+        attr_buf: *mut libc::c_void,
+        attr_buf_size: libc::size_t,
+        options: u32,
+    ) -> libc::c_int;
+}
+
+// Finder's "Date Added": when the item was put in its parent folder. None when the volume does
+// not record it (older/non-APFS volumes, other platforms), so callers fall back to `created`.
+#[cfg(target_os = "macos")]
+fn date_added(path: &Path) -> Option<SystemTime> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let c_path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut request = AttrList {
+        bitmapcount: ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: ATTR_CMN_ADDEDTIME,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let mut reply = std::mem::MaybeUninit::<AddedTimeBuf>::zeroed();
+    // SAFETY: both pointers reference live, correctly sized buffers for the duration of the call.
+    let status = unsafe {
+        getattrlist(
+            c_path.as_ptr(),
+            &mut request as *mut AttrList as *mut libc::c_void,
+            reply.as_mut_ptr() as *mut libc::c_void,
+            std::mem::size_of::<AddedTimeBuf>(),
+            FSOPT_NOFOLLOW,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    // SAFETY: zero-initialised, then filled by the kernel on success.
+    let reply = unsafe { reply.assume_init() };
+    let length = reply.length as usize;
+    if length < std::mem::size_of::<AddedTimeBuf>() {
+        return None; // The volume returned no added time for this item.
+    }
+    let added = reply.added;
+    let secs = u64::try_from(added.tv_sec).ok()?;
+    let nanos = u32::try_from(added.tv_nsec).ok()?;
+    Some(SystemTime::UNIX_EPOCH + Duration::new(secs, nanos))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn date_added(_path: &Path) -> Option<SystemTime> {
+    None
 }
 
 // Build a DirEntry for a remote (SFTP) file. Times come from the SFTP attributes (unix seconds);
@@ -96,6 +189,7 @@ pub fn remote_dir_entry(
             modified,
             accessed: to_time(atime),
             created: modified,
+            added: modified,
         },
     }
 }

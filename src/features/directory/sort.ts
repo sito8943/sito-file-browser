@@ -41,6 +41,10 @@ export const sortEntries = (entries: DirEntry[], sort: Sort): DirEntry[] => {
           a.metadata.created.secs_since_epoch -
           b.metadata.created.secs_since_epoch;
         break;
+      case SORT_KEY.ADDED:
+        result =
+          a.metadata.added.secs_since_epoch - b.metadata.added.secs_since_epoch;
+        break;
       case SORT_KEY.SIZE:
         result = a.size - b.size;
         break;
