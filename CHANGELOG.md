@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.26.1]
+
+### Fixed
+
+- The Volumes view has side padding again, so the title and the list no longer touch the sidebar (`8599162`)
+- The rubber-band selection box is a light translucent tint, so you can see the files you are selecting (`713cfd2`)
+
 ## [0.26.0]
 
 ### Added
