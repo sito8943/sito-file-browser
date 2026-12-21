@@ -393,6 +393,14 @@ export const KEY = {
 // protection (e.g. macOS TCC on ~/.Trash). Matched in the UI to prompt for Full Disk Access.
 export const ACCESS_DENIED_ERROR = "ACCESS_DENIED";
 
+// Where a failed folder listing came from: picks the error notice's title and icon.
+export const LOAD_ERROR_SOURCE = {
+  LOCAL: "local",
+  REMOTE: "remote",
+} as const;
+export type LoadErrorSource =
+  (typeof LOAD_ERROR_SOURCE)[keyof typeof LOAD_ERROR_SOURCE];
+
 // The main application window's Tauri label. Runtime windows get "win-N" labels; the main window
 // keeps this fixed label (its tab session restores on launch, it runs the startup cleanup, etc.).
 export const MAIN_WINDOW_LABEL = "main";

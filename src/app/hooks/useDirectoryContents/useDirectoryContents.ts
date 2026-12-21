@@ -7,15 +7,9 @@ import {
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { Volume, DirEntry } from "@/shared/models";
-import {
-  ACCESS_DENIED_ERROR,
-  RECENTS,
-  SFTP_SCHEME,
-  SSH_HOST_KEY_CHANGED,
-} from "@/shared/constants";
+import type { Volume, DirEntry, DirectoryLoadError } from "@/shared/models";
+import { ACCESS_DENIED_ERROR, RECENTS, SFTP_SCHEME } from "@/shared/constants";
 import { isTagsPath, tagFromPath } from "@/shared/utils";
-import { t } from "@/lang";
 
 import { ROUTES } from "../../routes";
 import {
@@ -25,6 +19,7 @@ import {
   VOLUMES_MOUNT_DIR,
 } from "./constants";
 import type { UseDirectoryContentsArgs } from "./types";
+import { nextLoadError, toLoadError } from "./utils";
 
 // Owns the listing for the active folder: volumes, entries and the access-denied flag. Loads on
 // navigation, syncs the route (Volumes vs Directory), and watches the folder for external
@@ -44,10 +39,10 @@ export const useDirectoryContents = ({
   // apart — scroll restore must wait for the real listing or it applies against the old one.
   const [contentPath, setContentPath] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState<boolean>(false);
-  // Human-readable reason the current listing failed (remote connect/auth errors), or null. Shown
-  // as a persistent notice in the directory view — a toast would vanish while the folder stays
-  // deceptively empty. Cleared by the next successful load.
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Why the current listing failed (remote connect/auth errors, a missing or unreadable local
+  // folder), or null. Shown as a persistent notice in the directory view — a toast would vanish
+  // while the folder stays deceptively empty. Cleared by the next successful load.
+  const [loadError, setLoadError] = useState<DirectoryLoadError | null>(null);
   // True while a *navigation* is fetching the new folder and the old entries are still in state.
   // The directory view shows a spinner instead of the stale listing (matters for slow SFTP loads).
   // Set only by the path-change effect, never by refreshDir, so background refreshes don't flash it.
@@ -91,7 +86,7 @@ export const useDirectoryContents = ({
     ): Promise<{
       files: DirEntry[];
       denied: boolean;
-      error: string | null;
+      error: DirectoryLoadError | null;
     }> => {
       try {
         // Recents and tag views are virtual listings (Finder-style), not real folders to read.
@@ -104,15 +99,9 @@ export const useDirectoryContents = ({
         return { files, denied: false, error: null };
       } catch (err) {
         const denied = String(err).includes(ACCESS_DENIED_ERROR);
-        // Remote (SFTP) failures are opaque — connect/auth errors would otherwise show as a blank
-        // folder with no clue why. Surface them as a persistent notice in the directory view; a
-        // changed host key gets its own clear warning.
-        const error =
-          !denied && target.startsWith(SFTP_SCHEME)
-            ? String(err).includes(SSH_HOST_KEY_CHANGED)
-              ? t.connections.hostKeyChanged
-              : t.connections.listError(String(err))
-            : null;
+        // Any other failure (remote connect/auth, a vanished or unreadable local folder) would
+        // otherwise show as a blank folder with no clue why. Surface it as a persistent notice.
+        const error = denied ? null : toLoadError(target, err);
         return { files: [], denied, error };
       }
     },
@@ -151,7 +140,7 @@ export const useDirectoryContents = ({
       }
       setDirContent(files);
       setAccessDenied(false);
-      setLoadError(error);
+      setLoadError((previous) => nextLoadError(previous, error));
     });
   }, [loadDirectory, fetchVolumes, path, onAccessDenied]);
 

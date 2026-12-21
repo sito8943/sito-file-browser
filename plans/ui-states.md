@@ -51,6 +51,8 @@ Conventions followed: strings in `src/lang/en.ts` (only `en` exists, no es/ca), 
 
 ### WI-2 Batch failure summary and progress count (M)
 
+**Status: done** in 0.26.0 (`762815a`, `features/directory/hooks/useBatchFailures`).
+
 - Files: `useFileOperations.ts` (delete 120-160, paste 252-290, transferTo 311-360, restore 196-230), `lang/en.ts`, `StatusBar.tsx`.
 - Collect failures in an array instead of toasting each; after the loop: one toast "Copied 8 of 10 items. 2 failed" with a "Details" action listing name + reason (reuse toast action pattern `revealAction`). Persist the warning (e.g. status-bar badge "2 failed" until dismissed) so it is not only a toast. Still record undo for the successful transfers (already done). Show success toast for the successful subset.
 - Progress label: "Copying 3 of 10" in addition to the byte bar; cancel button if backend supports it (not verified in `fs.copy`).
@@ -58,6 +60,8 @@ Conventions followed: strings in `src/lang/en.ts` (only `en` exists, no es/ca), 
 - Test: extract failure aggregation into `utils.ts` pure function and unit test it (a runner would need adding: ask first), or manual with read-only source files.
 
 ### WI-3 Listing read errors and permissions (M)
+
+**Status: done** on branch `0.27.0` (to ship in 0.27.0). Every non-denied failure (local or SFTP) becomes a `DirectoryLoadError` (`useDirectoryContents/utils.ts`); `RemoteErrorNotice` renamed to `LoadErrorNotice` (title/icon per source, Retry, copyable error code from the 2nd failed load). Access denied is unchanged: it already leaves the folder and prompts for Full Disk Access.
 
 - Files: `useDirectoryContents.ts:90-115` (`loadDirectory`), `RemoteErrorNotice`, `AccessDeniedNotice`, `lang/en.ts`.
 - Local read failures other than access denied (ENOENT, EIO, name too long) currently return `[]` and look empty. Return `error` for all paths, show the notice with plain text ("Couldn't open this folder: ..."), Retry button (calls `refreshDir`), and an error code/ID with copy button after a second failure.

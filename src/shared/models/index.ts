@@ -1,9 +1,26 @@
 import type { SearchFilters } from "@/shared/search/filters";
-import type { CustomActionIcon, CustomActionTarget } from "@/shared/constants";
+import type {
+  CustomActionIcon,
+  CustomActionTarget,
+  LoadErrorSource,
+} from "@/shared/constants";
 
 type TimeSince = {
   nanos_since_epoch: number;
   secs_since_epoch: number;
+};
+
+// Why the active folder's listing failed. Shown as a persistent notice instead of an empty folder.
+type DirectoryLoadError = {
+  source: LoadErrorSource;
+  // The folder that failed, so a later failure can tell a retry apart from a new folder.
+  path: string;
+  // Plain-words reason, already localized.
+  message: string;
+  // The raw backend error, offered as a copyable error code once a retry has failed too.
+  detail: string;
+  // Failed loads in a row for this folder (1 = first failure).
+  attempts: number;
 };
 
 type DiskUsage = {
@@ -98,6 +115,7 @@ type ContextMenuLayout = {
 
 export type {
   TimeSince,
+  DirectoryLoadError,
   DirEntry,
   Tag,
   DirMetadata,

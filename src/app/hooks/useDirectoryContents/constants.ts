@@ -14,3 +14,10 @@ export const DIRECTORY_LOADING_SPINNER_DELAY_MS = 150;
 // reads on the dead mount block for the OS's full SMB timeout, so without this the app looks frozen
 // on a stale/empty folder. Long enough that a merely-slow share doesn't trip it.
 export const DIRECTORY_STALL_DELAY_MS = 4000;
+
+// Fragments of a local read error that mean the folder is gone (moved, deleted, disk removed):
+// ENOENT on macOS/Linux, file/path not found on Windows. Matched on the backend's io error text.
+export const FOLDER_NOT_FOUND_ERRORS = [
+  "(os error 2)",
+  "(os error 3)",
+] as const;
