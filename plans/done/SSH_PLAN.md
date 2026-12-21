@@ -1,6 +1,6 @@
 # SSH / SFTP Remote Browsing — Implementation Plan
 
-Status: **proposal, not implemented**. Adds remote filesystem browsing over SSH (SFTP) to the
+Status: **done** (phases 1–4 shipped; known gaps in §9). Adds remote filesystem browsing over SSH (SFTP) to the
 existing local file browser. Remote connections surface as rows in the existing **Network** sidebar
 group (unchanged name/id).
 
@@ -235,7 +235,7 @@ local↔remote transfers with progress + streaming, known-hosts, keychain, recon
 opt-in remote thumbnails, auto-clean cache, full connection CRUD in the UI). Remaining:
 
 - **Edit-and-save-back — external apps only (TODO).** The in-app markdown editor now saves a remote
-  file back to the server (write_text_file routes `sftp://` over SFTP). Opening in an _external_ OS
+  file back to the server (write*text_file routes `sftp://` over SFTP). Opening in an \_external* OS
   app still edits only the local cache copy — no write-back. Would need a temp watcher + re-upload.
 - **SSH certificate identities in the agent.** `try_agent_auth` only tries plain public keys, not
   `AgentIdentity::Certificate` (SSH-CA setups like Teleport/Vault). Niche — plain-key hosts work.
