@@ -367,33 +367,33 @@ Do not execute `sfb` from an agent session unless the developer explicitly autho
 
 ## Task routing table
 
-| Request                                              | Start here                                                                              |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Navigation, Back/Forward, tabs, scroll restoration   | `src/features/tabs/hooks/useTabs`, `src/features/tabs/utils.ts`                         |
-| Folder load, spinner, stalls, access denied, refresh | `src/app/hooks/useDirectoryContents`                                                    |
-| Entry list/render/selection                          | `src/features/directory/Directory.tsx`, `DirectoryProvider`, `EntriesView`              |
-| File operations                                      | directory actions/hooks -> `FileSystemManager` -> `api.ts` -> Rust filesystem core      |
-| Context-menu layout/custom process actions           | directory action registry, Settings custom-action editor, `functions/context_menu.rs`   |
-| Preview or Properties                                | `src/features/directory/components/Preview` or `Properties` and their hooks             |
-| Folder sizes/watchers                                | `useDirSizes.ts`, `src-tauri/src/index.rs`, `src-tauri/src/watcher.rs`                  |
-| Thumbnails                                           | `DirEntry` thumbnail hooks and `src-tauri/src/filesystem/fs.rs`                         |
-| Settings                                             | Settings schema/provider, `api.ts`, `src-tauri/src/functions/settings.rs`, translations |
-| Disk usage / cleanup watch list                      | `controls/StorageBelow`, `controls/CleanupBelow`, `functions/storage.rs`, `cleanup.rs`  |
-| Keyboard shortcuts                                   | `src/shared/keymap`, `src/features/shortcuts`, keymap Settings schema                   |
-| Sidebar                                              | `src/features/sidebar`; network orchestration remains in `ConnectionsProvider`          |
-| SFTP                                                 | `src/features/connections`, `api.ts`, `src-tauri/src/filesystem/sftp.rs`, `SSH_PLAN.md` |
-| SMB                                                  | `ConnectionsProvider`, `SmbManager`, `src-tauri/src/filesystem/smb.rs`                  |
-| Volumes/eject/NTFS                                   | `src/features/volumes`, directory writability hook, Rust volumes/system functions       |
-| Tauri windows, Dock, opened URLs                     | `src-tauri/src/main.rs`, `window.rs`, `dock_menu.rs`                                    |
-| Shared UI primitive                                  | local `shared/components` wrapper first, then inspect `@sito/ui` contract               |
+| Request                                              | Start here                                                                                         |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Navigation, Back/Forward, tabs, scroll restoration   | `src/features/tabs/hooks/useTabs`, `src/features/tabs/utils.ts`                                    |
+| Folder load, spinner, stalls, access denied, refresh | `src/app/hooks/useDirectoryContents`                                                               |
+| Entry list/render/selection                          | `src/features/directory/Directory.tsx`, `DirectoryProvider`, `EntriesView`                         |
+| File operations                                      | directory actions/hooks -> `FileSystemManager` -> `api.ts` -> Rust filesystem core                 |
+| Context-menu layout/custom process actions           | directory action registry, Settings custom-action editor, `functions/context_menu.rs`              |
+| Preview or Properties                                | `src/features/directory/components/Preview` or `Properties` and their hooks                        |
+| Folder sizes/watchers                                | `useDirSizes.ts`, `src-tauri/src/index.rs`, `src-tauri/src/watcher.rs`                             |
+| Thumbnails                                           | `DirEntry` thumbnail hooks and `src-tauri/src/filesystem/fs.rs`                                    |
+| Settings                                             | Settings schema/provider, `api.ts`, `src-tauri/src/functions/settings.rs`, translations            |
+| Disk usage / cleanup watch list                      | `controls/StorageBelow`, `controls/CleanupBelow`, `functions/storage.rs`, `cleanup.rs`             |
+| Keyboard shortcuts                                   | `src/shared/keymap`, `src/features/shortcuts`, keymap Settings schema                              |
+| Sidebar                                              | `src/features/sidebar`; network orchestration remains in `ConnectionsProvider`                     |
+| SFTP                                                 | `src/features/connections`, `api.ts`, `src-tauri/src/filesystem/sftp.rs`, `plans/done/SSH_PLAN.md` |
+| SMB                                                  | `ConnectionsProvider`, `SmbManager`, `src-tauri/src/filesystem/smb.rs`                             |
+| Volumes/eject/NTFS                                   | `src/features/volumes`, directory writability hook, Rust volumes/system functions                  |
+| Tauri windows, Dock, opened URLs                     | `src-tauri/src/main.rs`, `window.rs`, `dock_menu.rs`                                               |
+| Shared UI primitive                                  | local `shared/components` wrapper first, then inspect `@sito/ui` contract                          |
 
 ## Documentation routing
 
 - `README.md`: setup, run/build instructions for the developer, CLI, control channel, macOS access.
 - `ARCHITECTURE_RULES.md`: mandatory code organization and CSS contract.
 - `Features.md`: high-level product checklist; it may lag implementation.
-- `SSH_PLAN.md`: SFTP architecture and remaining remote-edit phases.
-- `plans/SIZE_INDEX_PORT_PLAN.md`: size-index portability work.
+- `plans/done/SSH_PLAN.md`: SFTP architecture (done) and known gaps.
+- `plans/done/SIZE_INDEX_PORT_PLAN.md`: size-index port (done).
 - `plans/SPLIT_SCREEN_PLAN.md`: split-screen proposal.
 - `plans/REMOTE_CONTROL_PLAN.md`: 0.18.0 remote control (Android app + VPS relay + sito-auth).
 - `plans/done`: historical migrations and completed plans; do not read them unless the request is
