@@ -1,0 +1,25 @@
+{
+  "$comment": "Duplicate-code check: CI and pre-push fail if duplication rises above threshold (%). Lower it when you remove clones.",
+  "path": ["src", "src-tauri/src"],
+  "minLines": 10,
+  "threshold": 0.6,
+  "gitignore": true,
+  "reporters": ["consoleFull"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/target/**",
+    "**/generated/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/*.stories.*",
+    "**/*.d.ts",
+    "**/*.json",
+    "**/*.md",
+    "**/*.svg"
+  ]
+}
