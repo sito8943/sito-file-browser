@@ -57,6 +57,13 @@ export const PropertiesContent = ({
             )}
           />
           <PropertyRow
+            label={t.properties.added}
+            value={formatDate(
+              entry.metadata.added.secs_since_epoch,
+              dateFormat,
+            )}
+          />
+          <PropertyRow
             label={t.properties.modified}
             value={formatDate(
               entry.metadata.modified.secs_since_epoch,

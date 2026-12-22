@@ -186,6 +186,8 @@ export const USAGE_EVENT = {
     NOTICE_STALLED_LEAVE: "notice.stalled_leave",
     NOTICE_NTFS: "notice.ntfs",
     NOTICE_REMOTE_RETRY: "notice.remote_retry",
+    NOTICE_LOCAL_RETRY: "notice.local_retry",
+    NOTICE_LOAD_ERROR_COPY: "notice.load_error_copy",
     DOCK_RECENT_FOLDER: "dock.recent_folder",
     DOCK_ACTION: "dock.action",
     // The window opened on a path from Finder Sync, the URL scheme or Open With.

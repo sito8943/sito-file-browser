@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-// All list columns, in display order. Mirrors SORT_KEY on the frontend.
-const ALL_COLUMNS: [&str; 5] = ["name", "modified", "created", "size", "kind"];
+// Columns for a folder with no saved preference and no well-known default. "added" stays opt-in
+// (it mostly matters where files arrive, like Downloads) so ordinary folders keep five columns.
+const DEFAULT_COLUMNS: [&str; 5] = ["name", "modified", "created", "size", "kind"];
 
 // A saved column sort: which column and the direction ("asc"/"desc").
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -90,7 +91,7 @@ fn default_columns(app: &AppHandle, path: &str) -> Vec<String> {
     };
 
     if is(resolver.download_dir()) {
-        strings(&["name", "modified", "size", "kind"])
+        strings(&["name", "added", "size", "kind"])
     } else if is(resolver.picture_dir()) {
         strings(&["name", "created", "size"])
     } else if is(resolver.audio_dir()) {
@@ -98,7 +99,7 @@ fn default_columns(app: &AppHandle, path: &str) -> Vec<String> {
     } else if is(resolver.document_dir()) {
         strings(&["name", "modified", "size"])
     } else {
-        strings(&ALL_COLUMNS)
+        strings(&DEFAULT_COLUMNS)
     }
 }
 

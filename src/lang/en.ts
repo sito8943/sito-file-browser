@@ -106,6 +106,7 @@ export const en = {
     sizeOnDisk: "Size on disk",
     calculating: "Calculating…",
     created: "Created",
+    added: "Added",
     modified: "Modified",
     accessed: "Accessed",
     items: "Selected items",
@@ -972,6 +973,7 @@ export const en = {
       name: "Name",
       modified: "Date Modified",
       created: "Date Created",
+      added: "Date Added",
       size: "Size",
       kind: "Kind",
     },
@@ -1057,11 +1059,17 @@ export const en = {
       bounced:
         "That folder needs Full Disk Access. Click here to open System Settings, then reopen the app.",
     },
-    // Shown in place of the listing when a remote (SFTP) folder fails to load — the description is
-    // the loader's error (connections.listError / hostKeyChanged).
-    remoteError: {
-      title: "Can't reach this server",
+    // Shown in place of the listing when a folder fails to load. For remotes the description is the
+    // loader's error (connections.listError / hostKeyChanged); for local folders, notFound/unreadable.
+    loadError: {
+      remoteTitle: "Can't reach this server",
+      localTitle: "Couldn't open this folder",
+      notFound:
+        "This folder no longer exists. It was moved or deleted, or its disk was removed.",
+      unreadable: "Your system couldn't read this folder.",
       retry: "Retry",
+      errorCode: "Error code",
+      copyErrorCode: "Copy error code",
     },
     // Shown (non-blocking) when a read hangs far too long — typically a network share whose server
     // went away. The app stays alive; this offers a way out without waiting for the OS timeout.

@@ -14,6 +14,7 @@ import {
   TRASH_DIR_NAME,
   RECENTS,
   DRAG_DROP_ACTION,
+  LOAD_ERROR_SOURCE,
 } from "@/shared/constants";
 import {
   ENTRY_KIND,
@@ -52,7 +53,7 @@ import ColumnBrowser, {
   type ColumnTarget,
 } from "./components/ColumnBrowser";
 import AccessDeniedNotice from "./components/AccessDeniedNotice";
-import RemoteErrorNotice from "./components/RemoteErrorNotice";
+import LoadErrorNotice from "./components/LoadErrorNotice";
 import StalledNotice from "./components/StalledNotice";
 import EntryContextMenu from "./components/EntryContextMenu";
 import StatusBar from "./components/StatusBar";
@@ -498,8 +499,8 @@ const Directory = () => {
   // the left, so leaving it in the active column too would duplicate it for a moment: blank it.
   const hideListing = showLoader || (columnMode && !contentCurrent);
 
-  // A failed remote load shows a persistent notice instead of a deceptively empty listing. The
-  // loader wins while a retry is in flight.
+  // A failed load (remote or local) shows a persistent notice instead of a deceptively empty
+  // listing. The loader wins while a retry is in flight.
   const showLoadError =
     !accessDenied && !showStalled && !showLoader && !!loadError;
 
@@ -516,10 +517,14 @@ const Directory = () => {
       {accessDenied && <AccessDeniedNotice />}
 
       {showLoadError && (
-        <RemoteErrorNotice
+        <LoadErrorNotice
           error={loadError!}
           retry={() => {
-            track(USAGE_EVENT.APP.NOTICE_REMOTE_RETRY);
+            track(
+              loadError!.source === LOAD_ERROR_SOURCE.REMOTE
+                ? USAGE_EVENT.APP.NOTICE_REMOTE_RETRY
+                : USAGE_EVENT.APP.NOTICE_LOCAL_RETRY,
+            );
             refreshDir();
           }}
         />

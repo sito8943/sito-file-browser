@@ -13,9 +13,11 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::ipc::Channel;
+use zip::extra_fields::ExtraField;
 use zip::write::{FileOptions, SimpleFileOptions};
 use zip::{AesMode, CompressionMethod, ZipArchive, ZipWriter};
 
@@ -250,6 +252,18 @@ pub fn extract_archive_core(
     let mut top_map: HashMap<OsString, PathBuf> = HashMap::new();
     let mut outputs: Vec<String> = Vec::new();
 
+    // Restored after every file is written: directory modes/times (writing children would
+    // reset a folder's time, and a read-only folder would refuse them) and symlinks (created last
+    // so no later entry can write through one to a path outside the destination).
+    let mut dirs: Vec<(PathBuf, Option<u32>, Option<SystemTime>)> = Vec::new();
+    let mut links: Vec<(PathBuf, PathBuf)> = Vec::new();
+    // Downloaded archives carry macOS's quarantine flag; the extracted items inherit it, as with
+    // Archive Utility, so Gatekeeper still checks an app that came out of the archive.
+    let quarantine = quarantine_of(archive_path);
+    if let Some(dir) = &subfolder {
+        mark_quarantined(dir, quarantine.as_deref());
+    }
+
     let mut processed = 0u64;
     let mut last_percent = 0i32;
     for i in 0..zip.len() {
@@ -297,12 +311,26 @@ pub fn extract_archive_core(
             base.join(rest)
         };
 
+        let modified = entry_modified(&entry);
+        let mode = entry.unix_mode().map(|m| m & UNIX_PERMISSION_BITS);
+
         if entry.is_dir() {
             fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
+            mark_quarantined(&out_path, quarantine.as_deref());
+            dirs.push((out_path, mode, modified));
             continue;
         }
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        if entry.is_symlink() {
+            // The entry's content is the link target (e.g. `Versions/Current` -> `A`).
+            let mut target = Vec::new();
+            entry.read_to_end(&mut target).map_err(|e| e.to_string())?;
+            processed += target.len() as u64;
+            emit_percent(processed, total, &mut last_percent, progress);
+            links.push((out_path, link_target(target)));
+            continue;
         }
         let mut out = File::create(&out_path).map_err(|e| e.to_string())?;
         let mut buf = [0u8; 65536];
@@ -315,11 +343,137 @@ pub fn extract_archive_core(
             processed += read as u64;
             emit_percent(processed, total, &mut last_percent, progress);
         }
+        // Quarantine first: a read-only mode would refuse the attribute afterwards. Then keep the
+        // executable bit (an app's binary won't launch without it) and the original date.
+        mark_quarantined(&out_path, quarantine.as_deref());
+        set_mode(&out, mode);
+        if let Some(time) = modified {
+            out.set_modified(time).ok();
+        }
+    }
+
+    for (path, target) in links {
+        make_symlink(&target, &path);
+    }
+    // Deepest first, so a parent's time is set after its children stop changing it.
+    dirs.sort_by_key(|(path, _, _)| std::cmp::Reverse(path.components().count()));
+    for (path, mode, modified) in dirs {
+        restore_dir(&path, mode, modified);
     }
 
     progress(total, total);
     Ok(outputs)
 }
+
+// Permission bits (rwx for user/group/other plus setuid/setgid/sticky) of a zip entry's Unix mode;
+// the file-type bits above them are dropped.
+const UNIX_PERMISSION_BITS: u32 = 0o7777;
+#[cfg(target_os = "macos")]
+const QUARANTINE_ATTR: &str = "com.apple.quarantine";
+
+// The entry's original modified time. Prefers the extended-timestamp field (UTC seconds, written
+// by Info-ZIP/macOS); falls back to the MS-DOS field, which holds local wall-clock time.
+fn entry_modified<R: Read>(entry: &zip::read::ZipFile<'_, R>) -> Option<SystemTime> {
+    let utc = entry.extra_data_fields().find_map(|field| match field {
+        ExtraField::ExtendedTimestamp(ts) => ts.mod_time(),
+        _ => None,
+    });
+    if let Some(secs) = utc {
+        return Some(SystemTime::UNIX_EPOCH + Duration::from_secs(u64::from(secs)));
+    }
+    entry.last_modified().and_then(local_dos_time)
+}
+
+// MS-DOS date/time (local wall clock) to a SystemTime, resolving the zone with mktime(3).
+#[cfg(unix)]
+fn local_dos_time(time: zip::DateTime) -> Option<SystemTime> {
+    // SAFETY: tm is plain data; zeroed is a valid value and mktime only reads/normalises it.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    tm.tm_year = i32::from(time.year()) - 1900;
+    tm.tm_mon = i32::from(time.month()) - 1;
+    tm.tm_mday = i32::from(time.day());
+    tm.tm_hour = i32::from(time.hour());
+    tm.tm_min = i32::from(time.minute());
+    tm.tm_sec = i32::from(time.second());
+    tm.tm_isdst = -1; // Let mktime decide whether DST applied on that date.
+    // SAFETY: tm is a valid, initialised struct.
+    let secs = unsafe { libc::mktime(&mut tm) };
+    let secs = u64::try_from(secs).ok()?;
+    Some(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+}
+
+#[cfg(not(unix))]
+fn local_dos_time(_time: zip::DateTime) -> Option<SystemTime> {
+    None
+}
+
+#[cfg(unix)]
+fn link_target(bytes: Vec<u8>) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    PathBuf::from(OsString::from_vec(bytes))
+}
+
+#[cfg(not(unix))]
+fn link_target(bytes: Vec<u8>) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+// Recreate a symlink. Best effort: if the path already exists (an entry was listed through the
+// link) or the platform refuses, the link is skipped rather than failing the whole extraction.
+#[cfg(unix)]
+fn make_symlink(target: &Path, path: &Path) {
+    std::os::unix::fs::symlink(target, path).ok();
+}
+
+#[cfg(not(unix))]
+fn make_symlink(_target: &Path, _path: &Path) {}
+
+#[cfg(unix)]
+fn set_mode(file: &File, mode: Option<u32>) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Some(mode) = mode {
+        file.set_permissions(fs::Permissions::from_mode(mode)).ok();
+    }
+}
+
+#[cfg(not(unix))]
+fn set_mode(_file: &File, _mode: Option<u32>) {}
+
+// A folder's original mode and date, applied once its contents are in place.
+fn restore_dir(path: &Path, mode: Option<u32>, modified: Option<SystemTime>) {
+    if let Some(time) = modified {
+        if let Ok(dir) = File::open(path) {
+            dir.set_modified(time).ok();
+        }
+    }
+    #[cfg(unix)]
+    if let Some(mode) = mode {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).ok();
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+}
+
+#[cfg(target_os = "macos")]
+fn quarantine_of(archive: &Path) -> Option<Vec<u8>> {
+    xattr::get(archive, QUARANTINE_ATTR).ok().flatten()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn quarantine_of(_archive: &Path) -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn mark_quarantined(path: &Path, value: Option<&[u8]>) {
+    if let Some(value) = value {
+        xattr::set(path, QUARANTINE_ATTR, value).ok();
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mark_quarantined(_path: &Path, _value: Option<&[u8]>) {}
 
 // ---- 7z (shells out to the system 7-Zip binary) ---------------------------------------------
 //
@@ -605,6 +759,56 @@ mod tests {
                 .unwrap();
             assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"hello level zero");
         }
+        fs::remove_dir_all(&root).ok();
+    }
+
+    // An app bundle must come out runnable: the executable bit, its symlinks and the original
+    // dates survive extraction (they used to become plain 0644 files dated "now").
+    #[cfg(unix)]
+    #[test]
+    fn extract_keeps_modes_symlinks_and_dates() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("sfb_zip_meta_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let archive = root.join("bundle.zip");
+        let stamp = zip::DateTime::from_date_and_time(2020, 1, 2, 3, 4, 6).unwrap();
+        let options = SimpleFileOptions::default().last_modified_time(stamp);
+
+        let mut writer = ZipWriter::new(File::create(&archive).unwrap());
+        writer
+            .add_directory("Demo.app/Contents/MacOS/", options.unix_permissions(0o755))
+            .unwrap();
+        writer
+            .start_file("Demo.app/Contents/MacOS/demo", options.unix_permissions(0o755))
+            .unwrap();
+        writer.write_all(b"#!/bin/sh\n").unwrap();
+        writer
+            .add_symlink("Demo.app/Contents/MacOS/current", "demo", options)
+            .unwrap();
+        writer.finish().unwrap();
+
+        let dest = root.join("out");
+        fs::create_dir_all(&dest).unwrap();
+        extract_archive_core(
+            &archive.to_string_lossy(),
+            &dest.to_string_lossy(),
+            None,
+            false,
+            &mut |_, _| {},
+        )
+        .unwrap();
+
+        let macos = dest.join("Demo.app/Contents/MacOS");
+        let binary = fs::metadata(macos.join("demo")).unwrap();
+        assert_eq!(binary.permissions().mode() & 0o777, 0o755);
+        let link = macos.join("current");
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_link(&link).unwrap(), Path::new("demo"));
+        let year_2021 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_609_459_200);
+        assert!(binary.modified().unwrap() < year_2021);
+        assert!(fs::metadata(&macos).unwrap().modified().unwrap() < year_2021);
         fs::remove_dir_all(&root).ok();
     }
 }

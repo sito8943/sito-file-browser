@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.27.0]
+
+### Added
+
+- A "Date Added" column and sort, like Finder's: a file you just downloaded or extracted sorts as new, even when the archive kept its old dates. Downloads shows it by default, and Properties lists it (`6ee6975`)
+- A folder that fails to open shows why (moved, deleted, or unreadable) with a Retry button, instead of looking empty. If Retry fails too, an error code you can copy appears (`2f59de2`)
+
+### Fixed
+
+- Extracting a .zip keeps file permissions, symlinks and original dates, so an app extracted from a zip launches. Extracted items keep the download's quarantine flag, so macOS still checks them (`fab6313`)
+
 ## [0.26.1]
 
 ### Fixed

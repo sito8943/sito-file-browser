@@ -172,6 +172,7 @@
   /* Interface font. Sito ships Inter; the native mac style swaps in the system font (SF Pro) and the
      Windows style Segoe UI Variable. */
   --font-family-base: "Inter", sans-serif;
+  --font-family-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* System icon font for Fluent glyphs (Windows look on Windows — see FluentGlyph). Windows 10 only
      ships Segoe MDL2 Assets, which shares the code points. */
   --font-family-icons: "Segoe Fluent Icons", "Segoe MDL2 Assets";
