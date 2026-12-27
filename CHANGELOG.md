@@ -20,6 +20,8 @@ All notable changes to this project are documented in this file.
 - On macOS, copied folders keep their links, tags, permissions and dates (`e6b6cd8`)
 - Copying, moving or renaming onto the name of a broken link no longer overwrites the link or writes through it (`ae65d0b`, `5d40b23`)
 - A folder that changes constantly, such as during a download, keeps updating its list, and a search running there is no longer restarted by each change (`5d40b23`)
+- On SSH servers, deleting a link to a folder removes only the link. It used to delete the contents of the real folder (`4da4d42`)
+- On SSH servers, a new folder shows up right away, and "Delete permanently" works (`4da4d42`)
 
 ## [0.27.0]
 
