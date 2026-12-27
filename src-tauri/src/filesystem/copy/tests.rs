@@ -14,7 +14,18 @@ fn copy(source: &Path, dest_dir: &Path) -> Result<PathBuf, String> {
         dest_dir,
         source.file_name().unwrap(),
         &mut |_, _| {},
+        &CancelFlag::default(),
     )
+}
+
+fn run_engine(engine: CopyTree, source: &Path, dest: &Path) {
+    let cancel = CancelFlag::default();
+    engine(
+        source,
+        dest,
+        &mut Reporter::start(0, &mut |_, _| {}, &cancel),
+    )
+    .unwrap();
 }
 
 fn set_mode(path: &Path, mode: u32) {
@@ -37,7 +48,7 @@ fn links_stay_links() {
 
     for (index, engine) in ENGINES.iter().enumerate() {
         let dest = root.0.join(format!("dest{index}"));
-        engine(&folder, &dest, &mut Reporter::start(0, &mut |_, _| {})).unwrap();
+        run_engine(*engine, &folder, &dest);
 
         for (link, target) in [
             ("valid", "real"),
@@ -84,7 +95,7 @@ fn folders_keep_dates_and_permissions() {
         }
         for (index, engine) in ENGINES.iter().enumerate() {
             let dest = root.0.join(format!("dest{index}_{permissions:o}"));
-            engine(&folder, &dest, &mut Reporter::start(0, &mut |_, _| {})).unwrap();
+            run_engine(*engine, &folder, &dest);
             for path in [dest.join("inner"), dest.clone()] {
                 assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), date);
                 assert_eq!(mode(&path), permissions);
@@ -146,9 +157,8 @@ fn progress_grows_up_to_the_total() {
         &folder,
         &dest_dir,
         OsStr::new("folder"),
-        &mut |done, total| {
-            seen.push((done, total));
-        },
+        &mut |done, total| seen.push((done, total)),
+        &CancelFlag::default(),
     )
     .unwrap();
     assert_eq!(seen.first(), Some(&(0, 28)));
@@ -158,6 +168,79 @@ fn progress_grows_up_to_the_total() {
         "{seen:?}"
     );
     assert!(seen.len() > 3, "{seen:?}");
+}
+
+#[test]
+fn cancel_leaves_nothing_behind() {
+    let root = TestDir::new("copy_cancel");
+    let folder = root.dir("folder");
+    for index in 0..20 {
+        root.file(&format!("folder/{index}"));
+    }
+    let dest_dir = root.dir("dest");
+
+    // At the start, halfway, and with the last byte copied but the copy not in place yet.
+    for stop_at in [0, 70, 140] {
+        let cancel = CancelFlag::default();
+        let mut last = 0;
+        let result = copy_item(
+            &folder,
+            &dest_dir,
+            OsStr::new("folder"),
+            &mut |done, _| {
+                last = done;
+                if done >= stop_at {
+                    cancel.cancel();
+                }
+            },
+            &cancel,
+        );
+        assert_eq!(result, Err(TRANSFER_CANCELLED.to_string()));
+        assert!(last < stop_at + 14, "went on until {last}");
+        assert_eq!(child_count(&dest_dir), 0);
+    }
+    assert_eq!(child_count(&folder), 20);
+
+    for engine in ENGINES {
+        let cancel = CancelFlag::default();
+        cancel.cancel();
+        let dest = dest_dir.join("cancelled");
+        let mut sink = |_, _| {};
+        assert!(engine(&folder, &dest, &mut Reporter::start(0, &mut sink, &cancel)).is_err());
+        assert!(!dest.join("0").exists());
+    }
+}
+
+// On one APFS volume a file is cloned at once, so this needs a folder on another volume:
+// SFB_TEST_VOLUME=/Volumes/X cargo test ... -- --ignored cancel_stops_inside_a_big_file
+#[test]
+#[ignore = "needs SFB_TEST_VOLUME, a folder on another volume"]
+fn cancel_stops_inside_a_big_file() {
+    let volume = PathBuf::from(std::env::var("SFB_TEST_VOLUME").unwrap());
+    let root = TestDir::new("copy_cancel_big");
+    let file = root.0.join("big");
+    let total = 64 << 20;
+    fs::write(&file, vec![7u8; total as usize]).unwrap();
+    let before = child_count(&volume);
+
+    let cancel = CancelFlag::default();
+    let mut last = 0;
+    let result = copy_item(
+        &file,
+        &volume,
+        OsStr::new("big"),
+        &mut |done, _| {
+            last = done;
+            if done > 0 {
+                cancel.cancel();
+            }
+        },
+        &cancel,
+    );
+    assert_eq!(result, Err(TRANSFER_CANCELLED.to_string()));
+    assert!(last < total / 2, "went on until {last}");
+    assert_eq!(child_count(&volume), before);
+    assert!(file.exists());
 }
 
 #[cfg(target_os = "macos")]

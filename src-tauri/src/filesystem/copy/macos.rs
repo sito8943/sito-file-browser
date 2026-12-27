@@ -183,6 +183,9 @@ extern "C" fn on_status(
     let error = io::Error::last_os_error();
     // SAFETY: copy_tree passes a live Context and doesn't use it while copyfile runs.
     let context = unsafe { &mut *context.cast::<Context>() };
+    if context.reporter.is_cancelled() {
+        return libc::COPYFILE_QUIT;
+    }
     // SAFETY: see path_from.
     let (path, dest) = unsafe { (path_from(source), path_from(dest)) };
 

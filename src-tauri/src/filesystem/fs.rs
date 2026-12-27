@@ -15,6 +15,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::copy::{copy_item, remove_item};
+use super::transfers::{CancelFlag, Transfers};
 use crate::ignore::IgnoreList;
 use crate::index::SizeIndex;
 
@@ -1264,7 +1265,9 @@ pub async fn copy_entry(
     app: AppHandle,
     source: String,
     dest_dir: String,
+    transfer_id: Option<String>,
     on_progress: Channel<ProgressPayload>,
+    transfers: State<'_, Transfers>,
 ) -> Result<String, String> {
     // Any remote endpoint → SFTP transfer, reporting byte progress through the same channel.
     if super::sftp::involves_remote(&source, &dest_dir) {
@@ -1273,11 +1276,12 @@ pub async fn copy_entry(
         };
         return super::sftp::transfer(&app, &source, &dest_dir, false, &report).await;
     }
+    let transfer = transfers.begin(transfer_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        copy_entry_core(&source, &dest_dir, &mut sink)
+        copy_entry_core(&source, &dest_dir, &mut sink, &transfer.flag)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1290,13 +1294,14 @@ pub fn copy_entry_core(
     source: &str,
     dest_dir: &str,
     progress: &mut dyn FnMut(u64, u64),
+    cancel: &CancelFlag,
 ) -> Result<String, String> {
     let src = &without_trailing_slash(source);
     let name = src
         .file_name()
         .ok_or_else(|| "Invalid source path".to_string())?;
     ensure_not_inside(src, Path::new(dest_dir))?;
-    let dest = copy_item(src, Path::new(dest_dir), name, progress)?;
+    let dest = copy_item(src, Path::new(dest_dir), name, progress, cancel)?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
@@ -1308,7 +1313,9 @@ pub async fn move_entry(
     app: AppHandle,
     source: String,
     dest_dir: String,
+    transfer_id: Option<String>,
     on_progress: Channel<ProgressPayload>,
+    transfers: State<'_, Transfers>,
 ) -> Result<String, String> {
     // Any remote endpoint → SFTP transfer (same-host move is a server-side rename; see sftp.rs).
     if super::sftp::involves_remote(&source, &dest_dir) {
@@ -1317,11 +1324,12 @@ pub async fn move_entry(
         };
         return super::sftp::transfer(&app, &source, &dest_dir, true, &report).await;
     }
+    let transfer = transfers.begin(transfer_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        move_entry_core(&source, &dest_dir, &mut sink)
+        move_entry_core(&source, &dest_dir, &mut sink, &transfer.flag)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1334,6 +1342,7 @@ pub fn move_entry_core(
     source: &str,
     dest_dir: &str,
     progress: &mut dyn FnMut(u64, u64),
+    cancel: &CancelFlag,
 ) -> Result<String, String> {
     let src = &without_trailing_slash(source);
     let name = src
@@ -1365,7 +1374,7 @@ pub fn move_entry_core(
     }
 
     // Cross-volume: copy with progress, then remove the source, only once the copy is complete.
-    let dest = copy_item(src, Path::new(dest_dir), name, progress)?;
+    let dest = copy_item(src, Path::new(dest_dir), name, progress, cancel)?;
     remove_item(src).map_err(|e| e.to_string())?;
     Ok(dest.to_string_lossy().into_owned())
 }
@@ -1972,6 +1981,7 @@ mod tests {
             &src.to_string_lossy(),
             &dest_dir.to_string_lossy(),
             &mut |_, _| {},
+            &CancelFlag::default(),
         )
     }
 
@@ -1980,6 +1990,7 @@ mod tests {
             &src.to_string_lossy(),
             &dest_dir.to_string_lossy(),
             &mut |_, _| {},
+            &CancelFlag::default(),
         )
     }
 

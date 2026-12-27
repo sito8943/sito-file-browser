@@ -518,17 +518,19 @@ export type CopyProgress = { processed: number; total: number };
 // Filesystem operations. These throw on error (the Rust command returns a Result) so callers can surface it.
 // copy/move stream byte progress over an IPC Channel; pass `onProgress` to observe it.
 // copy/move resolve to the final destination path, which differs from destDir/basename when a
-// name collision triggered a rename (e.g. "file (1).txt").
+// name collision triggered a rename (e.g. "file (1).txt"). `transferId` makes a local one cancellable.
 export const copyEntry = async (
   source: string,
   destDir: string,
   onProgress?: (progress: CopyProgress) => void,
+  transferId?: string,
 ): Promise<string> => {
   const channel = new Channel<CopyProgress>();
   if (onProgress) channel.onmessage = onProgress;
   return (await invoke("copy_entry", {
     source,
     destDir,
+    transferId,
     onProgress: channel,
   })) as string;
 };
@@ -536,15 +538,23 @@ export const moveEntry = async (
   source: string,
   destDir: string,
   onProgress?: (progress: CopyProgress) => void,
+  transferId?: string,
 ): Promise<string> => {
   const channel = new Channel<CopyProgress>();
   if (onProgress) channel.onmessage = onProgress;
   return (await invoke("move_entry", {
     source,
     destDir,
+    transferId,
     onProgress: channel,
   })) as string;
 };
+
+// Stop a running local copy or move, by the `transferId` it was started with. That call then rejects
+// with TRANSFER_CANCELLED_ERROR, or resolves when it was already finishing.
+export const cancelTransfer = async (id: string): Promise<void> =>
+  await invoke("cancel_transfer", { id });
+
 // Compress the given entries into a new .zip inside `destDir`, at DEFLATE `level` (0..9). Streams
 // byte progress (input bytes read) over the same Channel as copy. Resolves to the created archive's
 // path, which differs from destDir/archiveName when a name collision forced a rename.

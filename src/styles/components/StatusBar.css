@@ -129,6 +129,27 @@
   transition: width 0.2s ease-in-out;
 }
 
+/* Stops the running copy / move. A button, so it gets a border. */
+.directory_page .status_bar .progress .cancel_transfer {
+  padding: 0 var(--space-1-5);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.directory_page .status_bar .progress .cancel_transfer:hover:not(:disabled) {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+
+.directory_page .status_bar .progress .cancel_transfer:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
 /* Indeterminate (no byte total, e.g. the 7z path): a segment slides back and forth instead of
    filling by percentage. */
 .directory_page .status_bar .progress .progress_bar.indeterminate {

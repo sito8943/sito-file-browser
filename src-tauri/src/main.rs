@@ -59,6 +59,8 @@ fn main() {
             // (Phase B): the frontend calls watch_directory on navigation; changes bubble deltas
             // into cached ancestor sizes and emit dir-size-changed so the open view updates live.
             app.manage(watcher::DirWatcher::new());
+            // Running copies and moves the user can cancel (filesystem/transfers.rs).
+            app.manage(filesystem::transfers::Transfers::default());
 
             // Pre-warm the folders a first navigation most likely lands on (home + the macOS
             // TCC-protected trio). Their first-ever access pays a tccd round-trip plus cold
@@ -119,6 +121,7 @@ fn main() {
             filesystem::fs::open_file,
             filesystem::fs::copy_entry,
             filesystem::fs::move_entry,
+            filesystem::transfers::cancel_transfer,
             filesystem::fs::rename_entry,
             filesystem::fs::create_folder,
             filesystem::fs::create_text_file,

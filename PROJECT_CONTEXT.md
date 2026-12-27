@@ -320,6 +320,8 @@ Use explicit `cfg`/platform branches and return errors instead of panicking.
   rename/create/delete/restore operations.
 - `src-tauri/src/filesystem/copy.rs`: local copy engine behind copy/move (staged copy, links kept;
   `copy/macos.rs` uses copyfile(3), `copy/portable.rs` covers the other platforms).
+- `src-tauri/src/filesystem/transfers.rs`: cancel flags of running copies/moves (`cancel_transfer`); the
+  UI side is `useTransferBatch`, shared by paste and drag-and-drop.
 - `src-tauri/src/filesystem/archive.rs`: archive compression/extraction.
 - `src-tauri/src/filesystem/sftp.rs`: SSH/SFTP connections, remote operations, keychain, cache.
 - `src-tauri/src/filesystem/smb.rs`: SMB diagnostics and native mounts.

@@ -32,6 +32,7 @@ const StatusBar = ({
   computingSizes,
   savingSettings,
   progress,
+  cancelTransfer,
   failedBatch,
   onShowFailures,
 }: StatusBarProps) => {
@@ -106,6 +107,18 @@ const StatusBar = ({
                 }
               />
             </span>
+            {cancelTransfer && (
+              <Button
+                unstyled
+                className="cancel_transfer"
+                onClick={cancelTransfer.onCancel}
+                disabled={cancelTransfer.cancelling}
+              >
+                {cancelTransfer.cancelling
+                  ? t.directory.cancellingTransfer
+                  : t.common.cancel}
+              </Button>
+            )}
           </span>
         )}
         {failedBatch && (

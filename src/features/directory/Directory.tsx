@@ -676,6 +676,7 @@ const Directory = () => {
         computingSizes={computingSizes}
         savingSettings={savingSettings}
         progress={fileOps.progress}
+        cancelTransfer={fileOps.cancelTransfer}
         failedBatch={fileOps.failedBatch}
         onShowFailures={fileOps.showFailureDetails}
       />

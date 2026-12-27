@@ -1,6 +1,6 @@
 # Safe Copy Plan (copiar y mover sin perder nada)
 
-Plan creado el 27 de diciembre de 2026. Fases 1 y 2 implementadas en la rama `0.28.0`
+Plan creado el 27 de diciembre de 2026. Fases 1 a 3 implementadas en la rama `0.28.0`
 (falta probarlas en la app y por SFTP); el resto es solo diseño.
 
 ## Objetivo
@@ -108,6 +108,11 @@ COPYFILE_CLONE | COPYFILE_NOFOLLOW_SRC`. Conserva enlaces, xattrs (etiquetas, cu
 4. Si el corte llega cuando el renombrado final ya ocurrió, cuenta como terminado.
 
 **Criterio:** cancelar una copia grande no deja restos y conserva el original.
+
+**Al implementarla:** el id es del lote, no de cada elemento, y vive en
+`src-tauri/src/filesystem/transfers.rs`. Pegar y arrastrar comparten ahora `useTransferBatch`. Lo que
+un movimiento cancelado no llegó a mover sigue cortado, para poder pegar otra vez. En Windows y Linux
+la cancelación espera al archivo en curso.
 
 ### Fase 4: Listado y refresco (fallos 8, 9)
 

@@ -17,6 +17,7 @@ import { USAGE_EVENT, useUsage } from "@/shared/usage";
 import { CLIPBOARD_MODE } from "@/features/directory/constants";
 
 import { useHistory } from "../useHistory";
+import { useTransferBatch } from "../useTransferBatch";
 import {
   BATCH_OPERATION,
   toFailure,
@@ -36,7 +37,6 @@ import {
 import type {
   Clipboard,
   OperationProgress,
-  Transfer,
   UseFileOperationsArgs,
 } from "./types";
 
@@ -73,6 +73,10 @@ export const useFileOperations = ({
   // One toast per failed batch plus the status-bar marker (WI-2, plans/ui-states.md).
   const { failedBatch, reportFailures, showFailureDetails } =
     useBatchFailures();
+  const { runTransfers, cancelTransfer } = useTransferBatch({
+    fs,
+    setProgress,
+  });
 
   // All wrapped in useCallback so they're stable props for memoized entry rows.
   const copy = useCallback((targets: string[]) => {
@@ -257,6 +261,53 @@ export const useFileOperations = ({
     [fs, refreshDir, setSelectedIDs, revealAction, pickFolder, reportFailures],
   );
 
+  // Copy or move items into `destDir`, then report it: toast, failures and one undo entry for what
+  // was really transferred. Resolves to the items left when the user cancelled, otherwise null.
+  const transferItems = useCallback(
+    async (sources: string[], destDir: string, isCopy: boolean) => {
+      const { transfers, failures, cancelled } = await runTransfers(
+        sources,
+        destDir,
+        isCopy,
+      );
+      const done = transfers.map((transfer) => transfer.from);
+      const label = entryLabel(done);
+
+      reportFailures(
+        isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE,
+        failures,
+        transfers.length + failures.length,
+      );
+      if (transfers.length)
+        record(
+          isCopy
+            ? copyHistoryEntry(fs, transfers, destDir, label)
+            : moveHistoryEntry(fs, transfers, label),
+        );
+
+      if (cancelled) {
+        const message = isCopy
+          ? t.directory.copyCancelled
+          : t.directory.moveCancelled;
+        notify(message(done.length, sources.length), TOAST_TYPE.INFO);
+        return { remaining: sources.filter((path) => !done.includes(path)) };
+      }
+      if (!failures.length) {
+        // The toast jumps to the destination folder and selects what landed there.
+        notify(
+          isCopy ? t.directory.pasted(label) : t.directory.moved(label),
+          TOAST_TYPE.SUCCESS,
+          revealAction(
+            destDir,
+            transfers.map((transfer) => transfer.to),
+          ),
+        );
+      }
+      return null;
+    },
+    [fs, record, reportFailures, revealAction, runTransfers],
+  );
+
   const paste = useCallback(async () => {
     if (!clipboard || path === "") return;
 
@@ -270,68 +321,18 @@ export const useFileOperations = ({
       return;
     }
 
-    const label = entryLabel(sources);
-    const operation = isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE;
-    // "Copying 3 of 10…" for the item in flight; updated before each item.
-    let currentLabel = progressLabel(operation, 0, sources.length);
-    // Byte progress streamed from Rust for the item being copied/moved (one item at a time).
-    const onProgress = (p: { processed: number; total: number }) =>
-      setProgress({ label: currentLabel, done: p.processed, total: p.total });
+    const cancelled = await transferItems(sources, path, isCopy);
 
-    setProgress({ label: currentLabel, done: 0, total: 0 });
-    const failures: OperationFailure[] = [];
-    // Source → real destination (conflict-renamed if needed), for the reveal toast and undo.
-    const transfers: Transfer[] = [];
-    try {
-      for (const [index, source] of sources.entries()) {
-        currentLabel = progressLabel(operation, index, sources.length);
-        setProgress({ label: currentLabel, done: 0, total: 0 });
-        try {
-          const to = isCopy
-            ? await fs.copy(source, path, onProgress)
-            : await fs.move(source, path, onProgress);
-          transfers.push({ from: source, to });
-        } catch (err) {
-          failures.push(toFailure(source, err));
-        }
-      }
-    } finally {
-      setProgress(null);
-    }
-    reportFailures(operation, failures, sources.length);
-
-    if (transfers.length)
-      record(
-        isCopy
-          ? copyHistoryEntry(fs, transfers, path, label)
-          : moveHistoryEntry(fs, transfers, label),
-      );
-
-    if (!failures.length) {
-      // Files land in the current folder; the toast jumps here and selects them.
-      notify(
-        isCopy ? t.directory.pasted(label) : t.directory.moved(label),
-        TOAST_TYPE.SUCCESS,
-        revealAction(
-          path,
-          transfers.map((tr) => tr.to),
-        ),
-      );
-    }
-
-    if (clipboard.mode === CLIPBOARD_MODE.CUT) setClipboard(null);
+    // Items a cancelled move didn't reach stay cut, so pasting again carries on. Something copied or
+    // cut meanwhile is left alone.
+    if (clipboard.mode === CLIPBOARD_MODE.CUT)
+      setClipboard((current) => {
+        if (current !== clipboard) return current;
+        return cancelled ? { ...clipboard, paths: cancelled.remaining } : null;
+      });
     setSelectedIDs([]);
     refreshDir();
-  }, [
-    clipboard,
-    path,
-    fs,
-    refreshDir,
-    setSelectedIDs,
-    revealAction,
-    record,
-    reportFailures,
-  ]);
+  }, [clipboard, path, transferItems, setSelectedIDs, refreshDir]);
 
   // Transfer (move or copy) a set of entries into a destination folder (drag-and-drop). Unlike
   // paste it takes an explicit destination rather than the current folder, and skips no-op /
@@ -346,61 +347,11 @@ export const useFileOperations = ({
       });
       if (!valid.length) return;
 
-      const label = entryLabel(valid);
-      const operation = isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE;
-      // "Copying 3 of 10…" for the item in flight; updated before each item.
-      let currentLabel = progressLabel(operation, 0, valid.length);
-      const onProgress = (p: { processed: number; total: number }) =>
-        setProgress({
-          label: currentLabel,
-          done: p.processed,
-          total: p.total,
-        });
-
-      setProgress({ label: currentLabel, done: 0, total: 0 });
-      const failures: OperationFailure[] = [];
-      // Source → real destination (conflict-renamed if needed), for the reveal toast and undo.
-      const transfers: Transfer[] = [];
-      try {
-        for (const [index, source] of valid.entries()) {
-          currentLabel = progressLabel(operation, index, valid.length);
-          setProgress({ label: currentLabel, done: 0, total: 0 });
-          try {
-            const to = isCopy
-              ? await fs.copy(source, destDir, onProgress)
-              : await fs.move(source, destDir, onProgress);
-            transfers.push({ from: source, to });
-          } catch (err) {
-            failures.push(toFailure(source, err));
-          }
-        }
-      } finally {
-        setProgress(null);
-      }
-      reportFailures(operation, failures, valid.length);
-
-      if (transfers.length)
-        record(
-          isCopy
-            ? copyHistoryEntry(fs, transfers, destDir, label)
-            : moveHistoryEntry(fs, transfers, label),
-        );
-
-      if (!failures.length) {
-        // The toast jumps to the destination folder and selects what landed there.
-        notify(
-          isCopy ? t.directory.pasted(label) : t.directory.moved(label),
-          TOAST_TYPE.SUCCESS,
-          revealAction(
-            destDir,
-            transfers.map((tr) => tr.to),
-          ),
-        );
-      }
+      await transferItems(valid, destDir, isCopy);
       setSelectedIDs([]);
       refreshDir();
     },
-    [fs, refreshDir, setSelectedIDs, revealAction, record, reportFailures],
+    [transferItems, refreshDir, setSelectedIDs],
   );
 
   const moveTo = useCallback(
@@ -557,6 +508,7 @@ export const useFileOperations = ({
     canUndo,
     canRedo,
     progress,
+    cancelTransfer,
     failedBatch,
     showFailureDetails,
   };

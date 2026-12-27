@@ -18,6 +18,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use super::fs::{entry_total_bytes, name_is_taken, unique_dest};
+use super::transfers::{CancelFlag, TRANSFER_CANCELLED};
 
 #[cfg(target_os = "macos")]
 use macos::copy_tree;
@@ -62,24 +63,30 @@ impl CopyError {
     }
 }
 
-// Counts copied bytes and reports only when the whole percent changes, so a folder with thousands
+// Counts copied bytes, carries the user's cancel to the tree copies, and reports only when the whole percent changes, so a folder with thousands
 // of files produces about 100 callbacks instead of one per file.
 struct Reporter<'a> {
     done: u64,
     total: u64,
     last_percent: u64,
     sink: &'a mut dyn FnMut(u64, u64),
+    cancel: &'a CancelFlag,
 }
 
 impl<'a> Reporter<'a> {
-    fn start(total: u64, sink: &'a mut dyn FnMut(u64, u64)) -> Self {
+    fn start(total: u64, sink: &'a mut dyn FnMut(u64, u64), cancel: &'a CancelFlag) -> Self {
         sink(0, total);
         Reporter {
             done: 0,
             total,
             last_percent: 0,
             sink,
+            cancel,
         }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancel.is_cancelled()
     }
 
     fn add(&mut self, bytes: u64) {
@@ -161,18 +168,25 @@ impl Drop for Staging {
 }
 
 // Copy `source` into `dest_dir` under a free name and return the final path. `progress` receives
-// (copied bytes, total bytes).
+// (copied bytes, total bytes). A cancel leaves nothing behind and returns TRANSFER_CANCELLED; once the
+// copy has its final name it is too late to cancel and the copy counts as done.
 pub(crate) fn copy_item(
     source: &Path,
     dest_dir: &Path,
     name: &OsStr,
     progress: &mut dyn FnMut(u64, u64),
+    cancel: &CancelFlag,
 ) -> Result<PathBuf, String> {
     let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
-    let mut reporter = Reporter::start(total_bytes(source, &metadata), progress);
+    let mut reporter = Reporter::start(total_bytes(source, &metadata), progress, cancel);
 
     let mut staging = Staging::new(dest_dir);
-    copy_tree(source, &staging.path, &mut reporter).map_err(|e| e.describe(source))?;
+    let copied = copy_tree(source, &staging.path, &mut reporter);
+    // Checked first: a cancelled tree copy ends with an error of its own.
+    if cancel.is_cancelled() {
+        return Err(TRANSFER_CANCELLED.to_string());
+    }
+    copied.map_err(|e| e.describe(source))?;
     let dest = staging
         .place(source, dest_dir, name)
         .map_err(|e| e.to_string())?;

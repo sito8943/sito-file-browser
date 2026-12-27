@@ -396,6 +396,9 @@ export const ACCESS_DENIED_ERROR = "ACCESS_DENIED";
 // Marker the backend returns when a folder would be copied or moved into itself or a descendant.
 export const COPY_INTO_SELF_ERROR = "COPY_INTO_SELF";
 
+// Marker the backend returns for a copy or move the user cancelled: not a failure.
+export const TRANSFER_CANCELLED_ERROR = "TRANSFER_CANCELLED";
+
 // Where a failed folder listing came from: picks the error notice's title and icon.
 export const LOAD_ERROR_SOURCE = {
   LOCAL: "local",

@@ -1,4 +1,5 @@
-// Tree copy for the platforms without copyfile(3). Unlike macOS it keeps no extended attributes.
+// Tree copy for the platforms without copyfile(3). Unlike macOS it keeps no extended attributes, and
+// a cancel waits for the current file.
 
 use std::fs::{self, Metadata};
 use std::io;
@@ -12,6 +13,9 @@ pub(super) fn copy_tree(
     reporter: &mut Reporter<'_>,
 ) -> Result<(), CopyError> {
     let fail = |error| CopyError::new(source, error);
+    if reporter.is_cancelled() {
+        return Err(fail(io::ErrorKind::Interrupted.into()));
+    }
     let metadata = fs::symlink_metadata(source).map_err(fail)?;
 
     if metadata.is_symlink() {
