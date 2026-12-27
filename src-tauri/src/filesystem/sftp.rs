@@ -919,9 +919,10 @@ pub async fn rename(app: &AppHandle, conn: &str, path: &str, new_name: &str) -> 
 // gather the tree, delete files, then remove directories deepest-first.
 pub async fn remove(app: &AppHandle, conn: &str, path: &str) -> Result<(), String> {
     let session = session_for(app, conn).await?;
+    // Don't follow a link: deleting a link to a folder must remove the link, not empty the folder.
     let meta = session
         .sftp
-        .metadata(path)
+        .symlink_metadata(path)
         .await
         .map_err(|e| format!("stat failed: {e}"))?;
 

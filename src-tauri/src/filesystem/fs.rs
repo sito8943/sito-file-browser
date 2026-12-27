@@ -1732,15 +1732,21 @@ pub fn restore_trashed_core(
 }
 
 // Permanently delete a file or directory, bypassing the Trash (irreversible). Backs the
-// Shift+Delete shortcut. Directories are removed recursively.
+// Shift+Delete shortcut. Directories are removed recursively. Remote (sftp://) paths go to the SFTP
+// backend, like delete_entry.
 #[tauri::command]
-pub async fn delete_entry_permanently(path: String) -> Result<(), String> {
+pub async fn delete_entry_permanently(app: AppHandle, path: String) -> Result<(), String> {
     println!("[delete_entry_permanently] deleting: {}", path);
 
-    // Recursive removal of a large tree can take a while — run it off the main thread.
-    tauri::async_runtime::spawn_blocking(move || delete_permanently_core(&path))
-        .await
-        .map_err(|e| e.to_string())?
+    match super::sftp::resolve(&path) {
+        // Recursive removal of a large tree can take a while — run it off the main thread.
+        super::sftp::Target::Local(p) => {
+            tauri::async_runtime::spawn_blocking(move || delete_permanently_core(&p))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        super::sftp::Target::Remote { conn, path } => super::sftp::remove(&app, &conn, &path).await,
+    }
 }
 
 // Permanently delete a file or directory (irreversible). Shared by the Tauri command and the CLI.
