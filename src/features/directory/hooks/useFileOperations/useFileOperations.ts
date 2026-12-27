@@ -261,7 +261,15 @@ export const useFileOperations = ({
     if (!clipboard || path === "") return;
 
     const isCopy = clipboard.mode === CLIPBOARD_MODE.COPY;
-    const sources = clipboard.paths;
+    // A cut item pasted back into its own folder stays as it is: nothing to move, announce or undo.
+    const sources = isCopy
+      ? clipboard.paths
+      : clipboard.paths.filter((source) => dirname(source) !== path);
+    if (!sources.length) {
+      setClipboard(null);
+      return;
+    }
+
     const label = entryLabel(sources);
     const operation = isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE;
     // "Copying 3 of 10…" for the item in flight; updated before each item.

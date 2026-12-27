@@ -1150,10 +1150,56 @@ pub fn open_file(path: String) -> Result<(), String> {
     })
 }
 
+// Marker returned when a folder would be copied or moved into itself or one of its descendants.
+// The frontend matches this to show a readable reason.
+pub(crate) const COPY_INTO_SELF: &str = "COPY_INTO_SELF";
+
+// Whether both paths lead to the same item (links followed). Identity instead of text, so another
+// letter case or a link in the path can't hide a match.
+#[cfg(unix)]
+fn is_same_item(a: &Path, b: &Path) -> bool {
+    match (fs::metadata(a), fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_same_item(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+// Refuse to put a folder inside itself: the recursive copy would keep finding its own output and
+// nest it until the path gets too long. A link to a folder counts as that folder, because the copy
+// follows links. `dest_dir` may not exist yet, so the check starts at its closest existing ancestor.
+fn ensure_not_inside(src: &Path, dest_dir: &Path) -> Result<(), String> {
+    if !src.is_dir() {
+        return Ok(());
+    }
+    let dest_dir = std::path::absolute(dest_dir).map_err(|e| e.to_string())?;
+    let existing = dest_dir
+        .ancestors()
+        .find_map(|ancestor| fs::canonicalize(ancestor).ok());
+    let inside = existing.is_some_and(|dir| dir.ancestors().any(|a| is_same_item(a, src)));
+    if inside {
+        return Err(COPY_INTO_SELF.to_string());
+    }
+    Ok(())
+}
+
+// Whether something already has this name. Unlike `Path::exists`, a broken link counts: writing to
+// its path would go through the link, and a rename would replace it.
+pub(crate) fn name_is_taken(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
 // Pick a destination path inside `dir` for `name`, avoiding collisions by appending " copy".
 pub(crate) fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
     let candidate = dir.join(name);
-    if !candidate.exists() {
+    if !name_is_taken(&candidate) {
         return candidate;
     }
 
@@ -1171,7 +1217,7 @@ pub(crate) fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
             format!("{} copy {}{}", stem, i, ext)
         };
         let candidate = dir.join(attempt);
-        if !candidate.exists() {
+        if !name_is_taken(&candidate) {
             return candidate;
         }
         i += 1;
@@ -1318,6 +1364,7 @@ pub fn copy_entry_core(
     let name = src
         .file_name()
         .ok_or_else(|| "Invalid source path".to_string())?;
+    ensure_not_inside(src, Path::new(dest_dir))?;
     let dest = unique_dest(Path::new(dest_dir), name);
 
     copy_with_progress(src, &dest, progress).map_err(|e| e.to_string())?;
@@ -1352,7 +1399,8 @@ pub async fn move_entry(
 }
 
 // Move a file or directory into `dest_dir` (fast rename when possible, copy+delete across volumes),
-// avoiding collisions, and return the final destination path. Shared by the Tauri command and CLI.
+// avoiding collisions, and return the final destination path. Moving an item into the folder it is
+// already in changes nothing and returns `source`. Shared by the Tauri command and CLI.
 pub fn move_entry_core(
     source: &str,
     dest_dir: &str,
@@ -1362,16 +1410,41 @@ pub fn move_entry_core(
     let name = src
         .file_name()
         .ok_or_else(|| "Invalid source path".to_string())?;
+    // The link itself, not its target: a broken link can be moved too.
+    let src_metadata = fs::symlink_metadata(src).map_err(|e| e.to_string())?;
+
+    // Already there: without this the item collides with itself and gets renamed to "name copy".
+    let src_absolute = std::path::absolute(src).map_err(|e| e.to_string())?;
+    if src_absolute
+        .parent()
+        .is_some_and(|parent| is_same_item(parent, Path::new(dest_dir)))
+    {
+        progress(1, 1);
+        return Ok(source.to_string());
+    }
+
+    // A rename moves a link without following it, so a link may go inside the folder it points to.
+    if !src_metadata.is_symlink() {
+        ensure_not_inside(src, Path::new(dest_dir))?;
+    }
     let dest = unique_dest(Path::new(dest_dir), name);
     let dest_path = dest.to_string_lossy().into_owned();
 
     // Same-volume move is an instant rename — report it as immediately complete.
-    if fs::rename(src, &dest).is_ok() {
-        progress(1, 1);
-        return Ok(dest_path);
+    match fs::rename(src, &dest) {
+        Ok(()) => {
+            progress(1, 1);
+            return Ok(dest_path);
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
+        // Any other failure (permissions, missing folder) is final: copying and then deleting the
+        // source would not be the move the user asked for.
+        Err(error) => return Err(error.to_string()),
     }
 
-    // Cross-volume: copy with progress, then remove the source.
+    // Cross-volume: copy with progress, then remove the source. This copy follows links, so a link
+    // needs the check it skipped above.
+    ensure_not_inside(src, Path::new(dest_dir))?;
     copy_with_progress(src, &dest, progress).map_err(|e| e.to_string())?;
     if src.is_dir() {
         fs::remove_dir_all(src).map_err(|e| e.to_string())?;
@@ -1971,4 +2044,186 @@ pub fn recent_files_core(app_dirs: Vec<PathBuf>) -> Result<Vec<DirEntry>, String
     entries.sort_by(|a, b| b.metadata.modified.cmp(&a.metadata.modified));
     entries.truncate(RECENTS_LIMIT);
     Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A fresh folder of its own per test, removed when the test ends (also on a failed assert).
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("sfb_fs_{name}_{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            TestDir(dir)
+        }
+
+        fn dir(&self, name: &str) -> PathBuf {
+            let path = self.0.join(name);
+            fs::create_dir_all(&path).unwrap();
+            path
+        }
+
+        fn file(&self, name: &str) -> PathBuf {
+            let path = self.0.join(name);
+            fs::write(&path, b"content").unwrap();
+            path
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn copy(src: &Path, dest_dir: &Path) -> Result<String, String> {
+        copy_entry_core(
+            &src.to_string_lossy(),
+            &dest_dir.to_string_lossy(),
+            &mut |_, _| {},
+        )
+    }
+
+    fn move_to(src: &Path, dest_dir: &Path) -> Result<String, String> {
+        move_entry_core(
+            &src.to_string_lossy(),
+            &dest_dir.to_string_lossy(),
+            &mut |_, _| {},
+        )
+    }
+
+    fn child_count(dir: &Path) -> usize {
+        fs::read_dir(dir).unwrap().count()
+    }
+
+    #[test]
+    fn folder_does_not_go_inside_itself() {
+        let root = TestDir::new("into_self");
+        let folder = root.dir("folder");
+        let inner = root.dir("folder/inner");
+
+        for transfer in [copy, move_to] {
+            for dest in [&folder, &inner] {
+                assert_eq!(transfer(&folder, dest), Err(COPY_INTO_SELF.to_string()));
+            }
+        }
+        assert_eq!(child_count(&folder), 1);
+        assert_eq!(child_count(&inner), 0);
+    }
+
+    // The copy creates missing destination folders, so one inside the source must be caught too.
+    #[test]
+    fn folder_does_not_go_inside_a_missing_descendant() {
+        let root = TestDir::new("missing_descendant");
+        let folder = root.dir("folder");
+
+        let result = copy(&folder, &folder.join("new/deeper"));
+        assert_eq!(result, Err(COPY_INTO_SELF.to_string()));
+        assert_eq!(child_count(&folder), 0);
+    }
+
+    #[test]
+    fn folder_goes_into_a_sibling_with_the_same_prefix() {
+        let root = TestDir::new("same_prefix");
+        let folder = root.dir("foo");
+        let sibling = root.dir("foobar");
+        fs::write(folder.join("a.txt"), b"content").unwrap();
+
+        copy(&folder, &sibling).unwrap();
+        assert!(sibling.join("foo/a.txt").is_file());
+    }
+
+    #[test]
+    fn copy_into_the_same_folder_duplicates() {
+        let root = TestDir::new("duplicate");
+        let file = root.file("a.txt");
+
+        copy(&file, &root.0).unwrap();
+        assert!(file.is_file());
+        assert!(root.0.join("a copy.txt").is_file());
+    }
+
+    #[test]
+    fn move_into_the_same_folder_changes_nothing() {
+        let root = TestDir::new("move_same");
+        let file = root.file("a.txt");
+
+        let dest = move_to(&file, &root.0).unwrap();
+        assert_eq!(dest, file.to_string_lossy());
+        assert_eq!(child_count(&root.0), 1);
+    }
+
+    #[test]
+    fn move_relocates_the_item() {
+        let root = TestDir::new("move");
+        let file = root.file("a.txt");
+        let dest = root.dir("dest");
+
+        move_to(&file, &dest).unwrap();
+        assert!(!file.exists());
+        assert!(dest.join("a.txt").is_file());
+    }
+
+    // Only a move across volumes may fall back to copy + delete.
+    #[test]
+    fn failed_move_keeps_the_source() {
+        let root = TestDir::new("move_fails");
+        let folder = root.dir("folder");
+
+        assert!(move_to(&folder, &root.0.join("missing")).is_err());
+        assert!(folder.is_dir());
+        assert!(!root.0.join("missing").exists());
+    }
+
+    #[cfg(unix)]
+    mod links {
+        use super::*;
+        use std::os::unix::fs::symlink;
+
+        #[test]
+        fn folder_does_not_go_inside_itself_through_a_link() {
+            let root = TestDir::new("into_self_link");
+            let folder = root.dir("folder");
+            let inner = root.dir("folder/inner");
+            let link = root.0.join("link");
+            symlink(&inner, &link).unwrap();
+
+            for transfer in [copy, move_to] {
+                assert_eq!(transfer(&folder, &link), Err(COPY_INTO_SELF.to_string()));
+            }
+            assert_eq!(child_count(&inner), 0);
+        }
+
+        #[test]
+        fn link_moves_inside_the_folder_it_points_to() {
+            let root = TestDir::new("move_link");
+            let folder = root.dir("folder");
+            let link = root.0.join("link");
+            symlink(&folder, &link).unwrap();
+
+            move_to(&link, &folder).unwrap();
+            assert!(folder.join("link").is_symlink());
+            assert!(!link.is_symlink());
+        }
+
+        #[test]
+        fn broken_link_keeps_its_name() {
+            let root = TestDir::new("broken_link");
+            let source = root.dir("source");
+            let file = source.join("a.txt");
+            fs::write(&file, b"content").unwrap();
+            let link = root.0.join("a.txt");
+            let target = root.0.join("missing");
+            symlink(&target, &link).unwrap();
+
+            copy(&file, &root.0).unwrap();
+            assert!(link.is_symlink());
+            assert!(!target.exists());
+            assert!(root.0.join("a copy.txt").is_file());
+        }
+    }
 }

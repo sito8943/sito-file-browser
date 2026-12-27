@@ -1100,6 +1100,7 @@ export const en = {
       `Could not restore ${name}: ${reason}`,
     paste: (name: string, reason: string) =>
       `Could not paste ${name}: ${reason}`,
+    copyIntoSelf: "a folder can't be placed inside itself",
     rename: (reason: string) => `Could not rename: ${reason}`,
     undo: (reason: string) => `Could not undo: ${reason}`,
     redo: (reason: string) => `Could not redo: ${reason}`,
