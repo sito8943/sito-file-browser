@@ -19,6 +19,7 @@ export const en = {
     next: "Next",
     directory: "Directory",
     file: "File",
+    brokenLink: "Broken link",
     unknown: "?",
     play: "Play",
     pause: "Pause",
@@ -1102,6 +1103,8 @@ export const en = {
   },
   errors: {
     open: (reason: string) => `Could not open file: ${reason}`,
+    brokenLink: (name: string) =>
+      `"${name}" is a link and the item it points to can't be found`,
     openInTerminal: (reason: string) => `Could not open terminal: ${reason}`,
     customAction: (reason: string) => `Could not run custom action: ${reason}`,
     delete: (name: string, reason: string) =>

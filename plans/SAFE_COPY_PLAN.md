@@ -1,6 +1,6 @@
 # Safe Copy Plan (copiar y mover sin perder nada)
 
-Plan creado el 27 de diciembre de 2026. Fases 1 a 3 implementadas en la rama `0.28.0`
+Plan creado el 27 de diciembre de 2026. Fases 1 a 4 implementadas en la rama `0.28.0`
 (falta probarlas en la app y por SFTP); el resto es solo diseño.
 
 ## Objetivo
@@ -126,6 +126,11 @@ la cancelación espera al archivo en curso.
    refrescar. Un cambio de carpeta no espera.
 
 **Criterio:** con archivos creándose sin parar, la lista se actualiza y la selección se mantiene.
+
+**Al implementarla:** el campo es `is_broken_link` y no `is_symlink`, porque es lo único que usa la
+interfaz y no cuesta una lectura extra por archivo normal. Renombrar sobre el nombre de un enlace roto
+lo sobrescribía: ahora da error. La búsqueda se reiniciaba con cada refresco; ahora también espera a
+la que está en curso.
 
 ### Fase 5: Límites del tamaño de carpeta (fallo 10)
 

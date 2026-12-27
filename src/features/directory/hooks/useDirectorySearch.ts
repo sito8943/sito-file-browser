@@ -13,7 +13,8 @@ const SEARCH_DEBOUNCE_MS = 300;
 // query that settles with at least one result is recorded as a recent search.
 // Every refreshDir (after delete/rename/move/paste/undo, or a watcher event) swaps `dirContent`;
 // that re-runs the search too, so results for removed/renamed entries don't linger. Those reruns
-// keep the current results on screen and aren't counted as a new search.
+// keep the current results on screen and aren't counted as a new search. One asked for during a run
+// waits for it: restarting would never finish in a folder that keeps changing.
 export const useDirectorySearch = () => {
   const { fs, path, search, dirContent } = useStateContext();
   const query = search.trim();
@@ -24,6 +25,8 @@ export const useDirectorySearch = () => {
   const [searching, setSearching] = useState(false);
   // Query (scoped to its folder) last counted, so refresh-driven reruns of it aren't re-counted.
   const lastRunRef = useRef<string | null>(null);
+  // Repeats the active search after a refresh, or null when there is none.
+  const rerunRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!searchActive) {
@@ -34,7 +37,20 @@ export const useDirectorySearch = () => {
     }
 
     let cancelled = false;
-    const timer = window.setTimeout(() => {
+    let timer: number | undefined;
+    let running = false;
+    let again = false;
+
+    const finish = () => {
+      running = false;
+      setSearching(false);
+      if (!again) return;
+      again = false;
+      schedule();
+    };
+    const run = () => {
+      timer = undefined;
+      running = true;
       // Counted here, once the query has settled past the debounce: one count per search run,
       // not per keystroke typed into the field, nor per refresh-driven rerun.
       const runKey = `${path}\n${query}`;
@@ -48,22 +64,34 @@ export const useDirectorySearch = () => {
         .then((found) => {
           if (cancelled) return;
           setResults(found);
-          setSearching(false);
+          finish();
           if (isNewRun && found.length) recentSearchesStore.add(query);
         })
         .catch((error) => {
           if (cancelled) return;
-          setSearching(false);
+          finish();
           console.error("Search failed:\n" + error);
         });
-    }, SEARCH_DEBOUNCE_MS);
+    };
+    const schedule = () => {
+      if (running) again = true;
+      // A pending timer is kept, so steady refreshes can't postpone the search forever.
+      else timer ??= window.setTimeout(run, SEARCH_DEBOUNCE_MS);
+    };
 
+    rerunRef.current = schedule;
+    schedule();
     return () => {
       cancelled = true;
+      rerunRef.current = null;
       window.clearTimeout(timer);
     };
-    // dirContent: refresh signal only (see above); its value isn't read here.
-  }, [fs, path, query, searchActive, track, dirContent]);
+  }, [fs, path, query, searchActive, track]);
+
+  // dirContent is only the refresh signal (see above); its value isn't read.
+  useEffect(() => {
+    rerunRef.current?.();
+  }, [dirContent]);
 
   // When no query is active the directory shows its own entries, so report empty/idle here.
   return {

@@ -13,3 +13,6 @@ export type UseDirectoryContentsArgs = {
   // Leave a local folder immediately when the OS denies access to it.
   onAccessDenied: () => void;
 };
+
+// A background read of the open folder. `again` asks for one more read when it ends.
+export type DirectoryRefresh = { again: boolean };

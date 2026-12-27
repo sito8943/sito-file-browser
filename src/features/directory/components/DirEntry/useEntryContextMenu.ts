@@ -42,7 +42,7 @@ export const useEntryContextMenu = ({
 
         if (entry.metadata.isDir)
           setContextMenuElementType(ENTRY_KIND.DIRECTORY);
-        else if (entry.metadata.isFile)
+        else if (entry.metadata.isFile || entry.metadata.isBrokenLink)
           setContextMenuElementType(ENTRY_KIND.FILE);
         else setContextMenuElementType(ENTRY_KIND.NONE);
 
@@ -60,6 +60,7 @@ export const useEntryContextMenu = ({
     contextMenuRef,
     entry.metadata.isDir,
     entry.metadata.isFile,
+    entry.metadata.isBrokenLink,
     entry.path,
     selected,
     onSelect,

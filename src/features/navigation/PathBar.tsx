@@ -83,7 +83,7 @@ const PathBar = () => {
       const next = await expandHome(typed);
       try {
         const entry = await fs.getEntry(next);
-        if (entry.metadata.isFile) {
+        if (entry.metadata.isFile || entry.metadata.isBrokenLink) {
           revealEntries(dirname(entry.path), [entry.path]);
           return;
         }

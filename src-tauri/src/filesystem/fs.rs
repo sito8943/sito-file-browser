@@ -24,6 +24,9 @@ use crate::index::SizeIndex;
 pub struct DirMetadata {
     pub(crate) is_dir: bool,
     pub(crate) is_file: bool,
+    // A link whose target can't be reached (missing, unmounted, a loop). Neither dir nor file; the
+    // rest of the metadata is then the link's own.
+    pub(crate) is_broken_link: bool,
     pub(crate) modified: SystemTime,
     accessed: SystemTime,
     created: SystemTime,
@@ -45,7 +48,13 @@ pub struct DirEntry {
 }
 
 pub(crate) fn build_dir_entry(path: PathBuf) -> Result<DirEntry, String> {
-    let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
+    let (metadata, is_broken_link) = match fs::metadata(&path) {
+        Ok(metadata) => (metadata, false),
+        Err(error) => match fs::symlink_metadata(&path) {
+            Ok(link) if link.is_symlink() => (link, true),
+            _ => return Err(error.to_string()),
+        },
+    };
     let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let accessed = metadata.accessed().unwrap_or(SystemTime::UNIX_EPOCH);
     let created = metadata.created().unwrap_or(modified);
@@ -71,6 +80,7 @@ pub(crate) fn build_dir_entry(path: PathBuf) -> Result<DirEntry, String> {
         metadata: DirMetadata {
             is_dir: metadata.is_dir(),
             is_file: metadata.is_file(),
+            is_broken_link,
             modified,
             accessed,
             created,
@@ -188,6 +198,7 @@ pub fn remote_dir_entry(
         metadata: DirMetadata {
             is_dir,
             is_file: !is_dir,
+            is_broken_link: false,
             modified,
             accessed: to_time(atime),
             created: modified,
@@ -1387,7 +1398,7 @@ pub fn create_folder_local(parent: String) -> Result<String, String> {
 
     let mut candidate = dir.join(base);
     let mut i = 2;
-    while candidate.exists() {
+    while name_is_taken(&candidate) {
         candidate = dir.join(format!("{} {}", base, i));
         i += 1;
     }
@@ -1506,7 +1517,7 @@ pub fn rename_entry_local(path: String, new_name: String) -> Result<(), String> 
         .ok_or_else(|| "No parent directory".to_string())?;
     let dest = parent.join(&new_name);
 
-    if dest.exists() {
+    if name_is_taken(&dest) {
         return Err("An item with that name already exists".to_string());
     }
     fs::rename(p, dest).map_err(|e| e.to_string())
@@ -1992,6 +2003,41 @@ mod tests {
             &mut |_, _| {},
             &CancelFlag::default(),
         )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn broken_link_is_listed() {
+        let root = TestDir::new("broken_link");
+        root.file("file");
+        for (target, link) in [("file", "good"), ("missing", "broken"), ("loop", "loop")] {
+            std::os::unix::fs::symlink(target, root.0.join(link)).unwrap();
+        }
+
+        let mut entries = read_directory_local(&root.0.to_string_lossy()).unwrap();
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        let seen: Vec<_> = entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.metadata.is_file, e.metadata.is_broken_link))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("broken", false, true),
+                ("file", true, false),
+                ("good", true, false),
+                ("loop", false, true),
+            ]
+        );
+        assert!(get_entry_local(root.0.join("missing").to_string_lossy().into_owned()).is_err());
+
+        // Its name is taken, so a rename must not overwrite it.
+        let file = root.0.join("file").to_string_lossy().into_owned();
+        assert!(rename_entry_local(file, "broken".to_string()).is_err());
+        assert!(name_is_taken(&root.0.join("broken")));
+
+        delete_permanently_core(&root.0.join("broken").to_string_lossy()).unwrap();
+        assert!(!name_is_taken(&root.0.join("broken")));
     }
 
     #[test]

@@ -49,6 +49,8 @@ type Volume = {
 type DirMetadata = {
   isDir: boolean;
   isFile: boolean;
+  // A link whose target can't be reached; then neither `isDir` nor `isFile`.
+  isBrokenLink: boolean;
   modified: TimeSince;
   accessed: TimeSince;
   created: TimeSince;

@@ -50,3 +50,33 @@ export const nextLoadError = (
   if (previous?.path !== error.path) return error;
   return { ...error, attempts: previous.attempts + 1 };
 };
+
+// Run `callback` once calls to `trigger` pause for `waitMs`, or `maxWaitMs` after the first of them
+// if they never pause.
+export const debounceWithMaxWait = (
+  callback: () => void,
+  waitMs: number,
+  maxWaitMs: number,
+) => {
+  let timer: number | undefined;
+  let firstCallAt: number | null = null;
+
+  const cancel = () => {
+    window.clearTimeout(timer);
+    firstCallAt = null;
+  };
+  const trigger = () => {
+    const now = performance.now();
+    firstCallAt ??= now;
+    const untilMax = Math.max(0, firstCallAt + maxWaitMs - now);
+    window.clearTimeout(timer);
+    timer = window.setTimeout(
+      () => {
+        firstCallAt = null;
+        callback();
+      },
+      Math.min(waitMs, untilMax),
+    );
+  };
+  return { trigger, cancel };
+};
