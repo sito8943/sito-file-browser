@@ -15,6 +15,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::copy::{copy_item, remove_item};
+use super::size_limits;
 use super::transfers::{CancelFlag, Transfers};
 use crate::ignore::IgnoreList;
 use crate::index::SizeIndex;
@@ -258,10 +259,28 @@ pub async fn get_dir_size(
 }
 
 // Recursively sum the apparent size of every file under `path`. Shared by the Tauri command and
-// the CLI; the command runs it on a blocking thread, the CLI calls it directly.
+// the CLI; the command runs it on a blocking thread, the CLI calls it directly. Other disks and
+// cloud-only folders below `path` aren't counted (size_limits.rs).
 pub fn dir_size_core(path: &str) -> u64 {
+    let Ok(root) = fs::metadata(path) else {
+        return 0;
+    };
+    if size_limits::is_dataless(&root) {
+        return 0;
+    }
+    let device = size_limits::device_of(&root);
     jwalk::WalkDir::new(path)
         .skip_hidden(false)
+        .process_read_dir(move |_, _, _, children| {
+            children.retain(|child| {
+                let Ok(child) = child else { return false };
+                !child.file_type().is_dir()
+                    || child.depth() == 0
+                    || child
+                        .metadata()
+                        .is_ok_and(|meta| size_limits::enters(&child.path(), &meta, device))
+            });
+        })
         .into_iter()
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.file_type().is_file())

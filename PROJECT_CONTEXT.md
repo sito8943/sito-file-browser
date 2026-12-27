@@ -327,7 +327,8 @@ Use explicit `cfg`/platform branches and return errors instead of panicking.
 - `src-tauri/src/filesystem/smb.rs`: SMB diagnostics and native mounts.
 - `src-tauri/src/filesystem/tags.rs`: Finder tags.
 - `src-tauri/src/filesystem/volumes.rs`: mounted volumes and host information.
-- `src-tauri/src/index.rs`: persistent recursive directory-size index.
+- `src-tauri/src/index.rs`: persistent recursive directory-size index. What a folder size leaves out
+  (other disks, cloud-only folders) is in `src-tauri/src/filesystem/size_limits.rs`.
 - `src-tauri/src/watcher.rs`: live recursive size-index watcher.
 - `src-tauri/src/functions`: settings, sidebar, keymap, context menu, terminal, control socket,
   storage, cleanup watch list, clipboard, system integration, and folder preferences.

@@ -1,6 +1,6 @@
 # Safe Copy Plan (copiar y mover sin perder nada)
 
-Plan creado el 27 de diciembre de 2026. Fases 1 a 4 implementadas en la rama `0.28.0`
+Plan creado el 27 de diciembre de 2026. Fases 1 a 5 implementadas en la rama `0.28.0`
 (falta probarlas en la app y por SFTP); el resto es solo diseño.
 
 ## Objetivo
@@ -144,6 +144,10 @@ la que está en curso.
 
 **Criterio:** el tamaño de `/` no incluye otros discos montados en
 `/Volumes` ni cuenta Data dos veces, y el de una carpeta normal no cambia.
+
+**Al implementarla:** los límites están en `src-tauri/src/filesystem/size_limits.rs` y también se
+aplican a `dir_size_core` (CLI, limpieza y almacenamiento). Un disco medido por separado se guarda sin
+carpeta padre, para que sus cambios no se sumen a las carpetas de arriba.
 
 ## Tests (Rust, `#[cfg(test)]`, en carpeta temporal propia)
 
