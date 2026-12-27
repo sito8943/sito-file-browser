@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.28.0]
+
+### Added
+
+- Cancel button in the status bar for local copies and moves. The current item is undone and its original kept, finished items stay, and the rest isn't started. After a cancelled move, pasting again carries on with what was left (`cc535d7`)
+- Broken links show in folders and search results as "Broken link", and opening one says why it can't be opened. They were missing before (`5d40b23`)
+
+### Changed
+
+- Folder sizes no longer include other disks mounted inside the folder, and the size of the startup disk counts your data once. Folders that are only in the cloud count as empty, so measuring them downloads nothing. Saved sizes are recalculated once after updating (`52c340f`)
+
+### Fixed
+
+- Copying or moving a folder into itself is refused with a clear message, instead of nesting hundreds of folders (`ae65d0b`)
+- A copy or move that fails leaves no partial files behind, and a failed move keeps the original (`e6b6cd8`)
+- On macOS, copied folders keep their links, tags, permissions and dates (`e6b6cd8`)
+- Copying, moving or renaming onto the name of a broken link no longer overwrites the link or writes through it (`ae65d0b`, `5d40b23`)
+- A folder that changes constantly, such as during a download, keeps updating its list, and a search running there is no longer restarted by each change (`5d40b23`)
+
 ## [0.27.0]
 
 ### Added
