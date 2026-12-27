@@ -1,7 +1,7 @@
 # Safe Copy Plan (copiar y mover sin perder nada)
 
-Plan creado el 27 de diciembre de 2026. Fase 1 implementada en la rama `0.28.0` (falta
-probarla en la app y por SFTP); el resto es solo diseño.
+Plan creado el 27 de diciembre de 2026. Fases 1 y 2 implementadas en la rama `0.28.0`
+(falta probarlas en la app y por SFTP); el resto es solo diseño.
 
 ## Objetivo
 
@@ -84,6 +84,17 @@ COPYFILE_CLONE | COPYFILE_NOFOLLOW_SRC`. Conserva enlaces, xattrs (etiquetas, cu
 
 **Criterio:** una carpeta con enlaces (válido, roto, cíclico) y etiquetas se copia idéntica.
 
+**Aprendido al implementarla** (macOS, comprobado con sondas):
+
+- Con `COPYFILE_CLONE`, `copyfile` protege cada carpeta antes de llenarla y crea los enlaces después
+  de cerrarla. Una carpeta de solo lectura fallaba y una con enlaces perdía su fecha. Por eso las
+  carpetas se mantienen escribibles y sus atributos se aplican al final, de dentro afuera.
+- Un archivo bloqueado (`uchg`) o una regla ACL "deny delete" (la de `~/Documents`) impide también
+  renombrar la copia temporal: se levanta en la copia y se repone tras el renombrado.
+- `copyfile` esperaría para siempre al abrir un FIFO: sockets, FIFOs y dispositivos dan error.
+- Copiar a una carpeta de destino que no existe ahora falla, igual que mover.
+- La parte de Windows de `copy/portable.rs` no se ha compilado: aquí solo se prueba en macOS.
+
 ### Fase 3: Cancelar
 
 1. Rust: estado gestionado `id → AtomicBool`; `copy_entry` y `move_entry` reciben `operationId` y
@@ -157,7 +168,6 @@ rehacer; `sfb` copiando una carpeta en sí misma.
 - **Cierre a mitad:** queda un `.sfb-partial-*` oculto. No se borra solo al arrancar: podría ser de
   otra ventana o de `sfb`.
 - **setuid/setgid:** un clon no los conserva (documentado en `man copyfile`). Aceptado.
-- **Sockets y FIFOs:** comprobar qué hace `copyfile` con ellos antes de cerrar la Fase 2.
 - **Licencia:** se reimplementa la idea. Si se porta código literal, conservar el aviso MIT.
 
 ## Al terminar

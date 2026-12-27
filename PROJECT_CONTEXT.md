@@ -318,6 +318,8 @@ Use explicit `cfg`/platform branches and return errors instead of panicking.
 - `src-tauri/src/bin/sfb.rs`: headless JSON CLI and UI-control commands.
 - `src-tauri/src/filesystem/fs.rs`: local listing, metadata, search, thumbnails, open/copy/move/
   rename/create/delete/restore operations.
+- `src-tauri/src/filesystem/copy.rs`: local copy engine behind copy/move (staged copy, links kept;
+  `copy/macos.rs` uses copyfile(3), `copy/portable.rs` covers the other platforms).
 - `src-tauri/src/filesystem/archive.rs`: archive compression/extraction.
 - `src-tauri/src/filesystem/sftp.rs`: SSH/SFTP connections, remote operations, keychain, cache.
 - `src-tauri/src/filesystem/smb.rs`: SMB diagnostics and native mounts.

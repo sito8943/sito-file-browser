@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use super::copy::{copy_item, remove_item};
 use crate::ignore::IgnoreList;
 use crate::index::SizeIndex;
 
@@ -1172,11 +1173,16 @@ fn is_same_item(a: &Path, b: &Path) -> bool {
     }
 }
 
+// "link/" means the folder a link points to; every operation here is about the link itself.
+fn without_trailing_slash(path: &str) -> PathBuf {
+    Path::new(path).components().collect()
+}
+
 // Refuse to put a folder inside itself: the recursive copy would keep finding its own output and
-// nest it until the path gets too long. A link to a folder counts as that folder, because the copy
-// follows links. `dest_dir` may not exist yet, so the check starts at its closest existing ancestor.
+// nest it until the path gets too long. A link is copied or moved as a link, so it may go inside the
+// folder it points to. `dest_dir` may not exist, so the check starts at its closest existing ancestor.
 fn ensure_not_inside(src: &Path, dest_dir: &Path) -> Result<(), String> {
-    if !src.is_dir() {
+    if !fs::symlink_metadata(src).is_ok_and(|metadata| metadata.is_dir()) {
         return Ok(());
     }
     let dest_dir = std::path::absolute(dest_dir).map_err(|e| e.to_string())?;
@@ -1248,81 +1254,6 @@ pub(crate) fn entry_total_bytes(path: &Path) -> u64 {
     }
 }
 
-// Emit progress only when the whole-percent figure changes, so a folder with thousands of files
-// produces at most ~100 callbacks instead of one per file. `progress` is a generic sink: the Tauri
-// command sends it to an IPC Channel, the CLI ignores it (or prints).
-fn emit_progress(
-    processed: u64,
-    total: u64,
-    last_percent: &mut i32,
-    progress: &mut dyn FnMut(u64, u64),
-) {
-    let percent = if total == 0 {
-        100
-    } else {
-        ((processed.min(total) * 100) / total) as i32
-    };
-    if percent != *last_percent {
-        *last_percent = percent;
-        progress(processed, total);
-    }
-}
-
-// Recursive directory copy that accumulates copied bytes and reports progress per file.
-fn copy_dir_with_progress(
-    src: &Path,
-    dest: &Path,
-    processed: &mut u64,
-    total: u64,
-    last_percent: &mut i32,
-    progress: &mut dyn FnMut(u64, u64),
-) -> std::io::Result<()> {
-    fs::create_dir_all(dest)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let path = entry.path();
-        let target = dest.join(entry.file_name());
-        if path.is_dir() {
-            copy_dir_with_progress(&path, &target, processed, total, last_percent, progress)?;
-        } else {
-            let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
-            fs::copy(&path, &target)?;
-            *processed += len;
-            emit_progress(*processed, total, last_percent, progress);
-        }
-    }
-    Ok(())
-}
-
-// Copy `src` into `dest` (file or directory), reporting byte progress via the `progress` callback.
-fn copy_with_progress(
-    src: &Path,
-    dest: &Path,
-    progress: &mut dyn FnMut(u64, u64),
-) -> std::io::Result<()> {
-    let total = entry_total_bytes(src);
-    progress(0, total);
-
-    let mut processed = 0u64;
-    let mut last_percent = 0i32;
-    if src.is_dir() {
-        copy_dir_with_progress(
-            src,
-            dest,
-            &mut processed,
-            total,
-            &mut last_percent,
-            progress,
-        )?;
-    } else {
-        fs::copy(src, dest)?;
-    }
-
-    // Always finish at 100% (covers single files and the rounding tail).
-    progress(total, total);
-    Ok(())
-}
-
 // Copy a file or directory into dest_dir (recursively for dirs), avoiding name collisions.
 // async + spawn_blocking so a large recursive copy runs on a blocking-thread-pool thread instead
 // of Tauri's main thread — otherwise the whole webview freezes until the copy finishes.
@@ -1360,14 +1291,12 @@ pub fn copy_entry_core(
     dest_dir: &str,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<String, String> {
-    let src = Path::new(source);
+    let src = &without_trailing_slash(source);
     let name = src
         .file_name()
         .ok_or_else(|| "Invalid source path".to_string())?;
     ensure_not_inside(src, Path::new(dest_dir))?;
-    let dest = unique_dest(Path::new(dest_dir), name);
-
-    copy_with_progress(src, &dest, progress).map_err(|e| e.to_string())?;
+    let dest = copy_item(src, Path::new(dest_dir), name, progress)?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
@@ -1406,13 +1335,10 @@ pub fn move_entry_core(
     dest_dir: &str,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<String, String> {
-    let src = Path::new(source);
+    let src = &without_trailing_slash(source);
     let name = src
         .file_name()
         .ok_or_else(|| "Invalid source path".to_string())?;
-    // The link itself, not its target: a broken link can be moved too.
-    let src_metadata = fs::symlink_metadata(src).map_err(|e| e.to_string())?;
-
     // Already there: without this the item collides with itself and gets renamed to "name copy".
     let src_absolute = std::path::absolute(src).map_err(|e| e.to_string())?;
     if src_absolute
@@ -1423,18 +1349,14 @@ pub fn move_entry_core(
         return Ok(source.to_string());
     }
 
-    // A rename moves a link without following it, so a link may go inside the folder it points to.
-    if !src_metadata.is_symlink() {
-        ensure_not_inside(src, Path::new(dest_dir))?;
-    }
+    ensure_not_inside(src, Path::new(dest_dir))?;
     let dest = unique_dest(Path::new(dest_dir), name);
-    let dest_path = dest.to_string_lossy().into_owned();
 
     // Same-volume move is an instant rename — report it as immediately complete.
     match fs::rename(src, &dest) {
         Ok(()) => {
             progress(1, 1);
-            return Ok(dest_path);
+            return Ok(dest.to_string_lossy().into_owned());
         }
         Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
         // Any other failure (permissions, missing folder) is final: copying and then deleting the
@@ -1442,16 +1364,10 @@ pub fn move_entry_core(
         Err(error) => return Err(error.to_string()),
     }
 
-    // Cross-volume: copy with progress, then remove the source. This copy follows links, so a link
-    // needs the check it skipped above.
-    ensure_not_inside(src, Path::new(dest_dir))?;
-    copy_with_progress(src, &dest, progress).map_err(|e| e.to_string())?;
-    if src.is_dir() {
-        fs::remove_dir_all(src).map_err(|e| e.to_string())?;
-    } else {
-        fs::remove_file(src).map_err(|e| e.to_string())?;
-    }
-    Ok(dest_path)
+    // Cross-volume: copy with progress, then remove the source, only once the copy is complete.
+    let dest = copy_item(src, Path::new(dest_dir), name, progress)?;
+    remove_item(src).map_err(|e| e.to_string())?;
+    Ok(dest.to_string_lossy().into_owned())
 }
 
 // Create a new folder inside `parent`, picking a unique "untitled folder" name. Returns the
@@ -2048,37 +1964,8 @@ pub fn recent_files_core(app_dirs: Vec<PathBuf>) -> Result<Vec<DirEntry>, String
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_dir::{child_count, TestDir};
     use super::*;
-
-    // A fresh folder of its own per test, removed when the test ends (also on a failed assert).
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("sfb_fs_{name}_{}", std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            TestDir(dir)
-        }
-
-        fn dir(&self, name: &str) -> PathBuf {
-            let path = self.0.join(name);
-            fs::create_dir_all(&path).unwrap();
-            path
-        }
-
-        fn file(&self, name: &str) -> PathBuf {
-            let path = self.0.join(name);
-            fs::write(&path, b"content").unwrap();
-            path
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
 
     fn copy(src: &Path, dest_dir: &Path) -> Result<String, String> {
         copy_entry_core(
@@ -2094,10 +1981,6 @@ mod tests {
             &dest_dir.to_string_lossy(),
             &mut |_, _| {},
         )
-    }
-
-    fn child_count(dir: &Path) -> usize {
-        fs::read_dir(dir).unwrap().count()
     }
 
     #[test]
@@ -2208,6 +2091,21 @@ mod tests {
             move_to(&link, &folder).unwrap();
             assert!(folder.join("link").is_symlink());
             assert!(!link.is_symlink());
+        }
+
+        #[test]
+        fn link_is_copied_inside_the_folder_it_points_to() {
+            let root = TestDir::new("copy_link_inside");
+            let folder = root.dir("folder");
+            let link = root.0.join("link");
+            symlink(&folder, &link).unwrap();
+
+            // Also with a trailing slash, which would name the folder instead.
+            for source in [link.clone(), link.join("")] {
+                copy(&source, &folder).unwrap();
+            }
+            assert!(folder.join("link").is_symlink());
+            assert!(folder.join("link copy").is_symlink());
         }
 
         #[test]
