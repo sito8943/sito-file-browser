@@ -27,10 +27,10 @@ use portable::copy_tree;
 
 // Hidden prefix of a copy in progress. One left behind by a crash is not removed on startup: it
 // could belong to another window or to a running `sfb`.
-pub(super) const STAGING_PREFIX: &str = ".sfb-partial-";
+const STAGING_PREFIX: &str = ".sfb-partial-";
 
 // How often a destination name may be taken by someone else between choosing it and renaming.
-const MAX_NAME_ATTEMPTS: usize = 16;
+pub(super) const MAX_NAME_ATTEMPTS: usize = 16;
 
 // Folder permissions that let us fill or empty our own copy.
 #[cfg(unix)]
@@ -108,19 +108,41 @@ impl<'a> Reporter<'a> {
     }
 }
 
+// A new name for a copy in progress.
+pub(super) fn staging_name() -> String {
+    format!("{STAGING_PREFIX}{}", uuid::Uuid::new_v4().simple())
+}
+
 // The temporary item. Removed when dropped, unless it was moved to its final name.
-struct Staging {
-    path: PathBuf,
+pub(super) struct Staging {
+    pub(super) path: PathBuf,
     placed: bool,
 }
 
 impl Staging {
-    fn new(dest_dir: &Path) -> Self {
-        let id = uuid::Uuid::new_v4().simple();
+    pub(super) fn new(dest_dir: &Path) -> Self {
         Staging {
-            path: dest_dir.join(format!("{STAGING_PREFIX}{id}")),
+            path: dest_dir.join(staging_name()),
             placed: false,
         }
+    }
+
+    // Rename to the name `free_name` picks, never over an existing item. For copies that took no
+    // protection from their original (see `place`).
+    pub(super) fn place_as(&mut self, free_name: impl Fn() -> PathBuf) -> io::Result<PathBuf> {
+        for _ in 0..MAX_NAME_ATTEMPTS {
+            let dest = free_name();
+            match rename_new(&self.path, &dest) {
+                Ok(()) => {
+                    self.placed = true;
+                    return Ok(dest);
+                }
+                // Someone took the name meanwhile: pick another one.
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(ErrorKind::AlreadyExists.into())
     }
 
     // Rename to a free name for `name`, never over an existing item.

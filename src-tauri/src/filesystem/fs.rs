@@ -1299,14 +1299,15 @@ pub async fn copy_entry(
     on_progress: Channel<ProgressPayload>,
     transfers: State<'_, Transfers>,
 ) -> Result<TransferOutcome, String> {
+    let transfer = transfers.begin(transfer_id);
     // Any remote endpoint → SFTP transfer, reporting byte progress through the same channel.
     if super::sftp::involves_remote(&source, &dest_dir) {
         let report = move |processed: u64, total: u64| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        return super::sftp::transfer(&app, &source, &dest_dir, false, &report).await;
+        let cancel = &transfer.flag;
+        return super::sftp::transfer(&app, &source, &dest_dir, false, &report, cancel).await;
     }
-    let transfer = transfers.begin(transfer_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
@@ -1348,14 +1349,15 @@ pub async fn move_entry(
     on_progress: Channel<ProgressPayload>,
     transfers: State<'_, Transfers>,
 ) -> Result<TransferOutcome, String> {
+    let transfer = transfers.begin(transfer_id);
     // Any remote endpoint → SFTP transfer (same-host move is a server-side rename; see sftp.rs).
     if super::sftp::involves_remote(&source, &dest_dir) {
         let report = move |processed: u64, total: u64| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        return super::sftp::transfer(&app, &source, &dest_dir, true, &report).await;
+        let cancel = &transfer.flag;
+        return super::sftp::transfer(&app, &source, &dest_dir, true, &report, cancel).await;
     }
-    let transfer = transfers.begin(transfer_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();

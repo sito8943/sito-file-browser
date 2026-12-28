@@ -88,7 +88,16 @@ fn progress(report: &(dyn Fn(u64, u64) + Send + Sync)) -> ProgressState<'_> {
         done: AtomicU64::new(0),
         total: 0,
         report,
+        cancel: Box::leak(Box::default()),
     }
+}
+
+// Names left in a folder that belong to a copy in progress.
+fn partials(dir: &Path) -> usize {
+    let names = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name());
+    names
+        .filter(|name| name.to_string_lossy().starts_with(".sfb-partial-"))
+        .count()
 }
 
 fn silent(_done: u64, _total: u64) {}
@@ -200,4 +209,159 @@ async fn special_files_are_refused() {
         .await
         .unwrap_err();
     assert!(error.contains(SPECIAL_FILE_ERROR), "{error}");
+}
+
+#[tokio::test]
+async fn finished_copies_get_a_free_name_and_leave_nothing_else() {
+    let Some(server) = Server::start().await else {
+        return;
+    };
+    let test = TestDir::new("sftp_place");
+    let source = sample(&test);
+    let dir = test.dir("dir");
+    fs::create_dir(dir.join("source")).unwrap();
+    let prog = progress(&silent);
+    let links = Links::new(false);
+    let walk = Walk::new(&prog, &links);
+    let sftp = &server.sftp;
+
+    let up = upload_item(sftp, source.clone(), &text(&dir), "source", walk)
+        .await
+        .unwrap();
+    assert_eq!(up, text(&dir.join("source (2)")));
+    let copy = remote_copy_item(sftp, sftp, up.clone(), &text(&dir), "source", walk)
+        .await
+        .unwrap();
+    assert_eq!(copy, text(&dir.join("source (3)")));
+    let down = download_item(sftp, copy.clone(), &text(&dir), "source", walk)
+        .await
+        .unwrap();
+    assert_eq!(down, dir.join("source (4)"));
+
+    for path in [up, copy, text(&down)] {
+        assert_sample(Path::new(&path));
+    }
+    assert_eq!(child_count(&dir), 4);
+}
+
+#[tokio::test]
+async fn a_failed_copy_leaves_nothing_and_names_the_item() {
+    let Some(server) = Server::start().await else {
+        return;
+    };
+    let test = TestDir::new("sftp_failed");
+    let source = sample(&test);
+    // Copied or not before the socket is reached: either way nothing may stay.
+    let _listener = std::os::unix::net::UnixListener::bind(source.join("socket")).unwrap();
+    let dir = test.dir("dir");
+    let prog = progress(&silent);
+    let links = Links::new(false);
+    let walk = Walk::new(&prog, &links);
+    let sftp = &server.sftp;
+
+    let up = upload_item(sftp, source.clone(), &text(&dir), "source", walk).await;
+    let down = download_item(sftp, text(&source), &text(&dir), "source", walk).await;
+    let copy = remote_copy_item(sftp, sftp, text(&source), &text(&dir), "source", walk).await;
+    for error in [up.unwrap_err(), down.unwrap_err(), copy.unwrap_err()] {
+        assert!(error.contains(SPECIAL_FILE_ERROR), "{error}");
+    }
+    assert_eq!(child_count(&dir), 0);
+
+    // The message must not show the temporary name.
+    let missing = text(&test.0.join("missing"));
+    let file = source.join("inner/a.txt");
+    let error = upload_item(sftp, file, &missing, "a.txt", walk)
+        .await
+        .unwrap_err();
+    assert!(error.contains("a.txt") && !error.contains(".sfb-partial"), "{error}");
+}
+
+#[tokio::test]
+async fn cancelling_halfway_leaves_nothing_and_keeps_the_source() {
+    let Some(server) = Server::start().await else {
+        return;
+    };
+    let test = TestDir::new("sftp_cancel");
+    let source = test.dir("source");
+    let size = 8 * PROGRESS_STEP;
+    fs::write(source.join("big"), vec![7u8; size as usize]).unwrap();
+    let dir = test.dir("dir");
+    let sftp = &server.sftp;
+
+    for kind in ["upload", "download", "remote copy"] {
+        // Cancels itself at the first progress report, when part of the file is already written.
+        let cancel = CancelFlag::default();
+        let seen = AtomicU64::new(0);
+        let stop = |done: u64, _total: u64| {
+            assert_eq!(partials(&dir), 1);
+            seen.store(done, Ordering::Relaxed);
+            cancel.cancel();
+        };
+        let prog = ProgressState {
+            done: AtomicU64::new(0),
+            total: size,
+            report: &stop,
+            cancel: &cancel,
+        };
+        let links = Links::new(false);
+        let walk = Walk::new(&prog, &links);
+        let (from, to) = (text(&source), text(&dir));
+        let result = match kind {
+            "upload" => upload_item(sftp, source.clone(), &to, "source", walk).await,
+            "download" => download_item(sftp, from, &to, "source", walk)
+                .await
+                .map(|path| text(&path)),
+            _ => remote_copy_item(sftp, sftp, from, &to, "source", walk).await,
+        };
+        assert_eq!(result, Err(TRANSFER_CANCELLED.to_string()), "{kind}");
+        let done = seen.load(Ordering::Relaxed);
+        assert!(done > 0 && done < size, "{kind}: {done}");
+        assert_eq!(child_count(&dir), 0, "{kind}");
+        assert_eq!(fs::metadata(source.join("big")).unwrap().len(), size);
+    }
+    // The session still works after requests were abandoned.
+    assert_eq!(remote_tree_size(sftp, &text(&source)).await, size);
+}
+
+#[tokio::test]
+async fn a_stalled_network_does_not_block_the_cancel() {
+    let cancel = CancelFlag::default();
+    let prog = ProgressState {
+        done: AtomicU64::new(0),
+        total: 0,
+        report: &silent,
+        cancel: &cancel,
+    };
+    // The other end stays open but never sends anything.
+    let (mut reader, _silent_end) = tokio::io::duplex(64);
+    let mut writer = tokio::io::sink();
+    let copy = copy_stream(&mut reader, &mut writer, &prog);
+    let click = async {
+        tokio::time::sleep(CANCEL_POLL / 2).await;
+        cancel.cancel();
+    };
+    let both = async { tokio::join!(copy, click).0 };
+    let result = tokio::time::timeout(CANCEL_POLL * 10, both).await;
+    assert_eq!(result, Ok(Err(TRANSFER_CANCELLED.to_string())));
+}
+
+#[tokio::test]
+async fn a_lost_connection_names_the_leftover() {
+    let Some(mut server) = Server::start().await else {
+        return;
+    };
+    let test = TestDir::new("sftp_lost");
+    let dir = test.dir("dir");
+    let source = test.file("a.txt");
+    server.process.kill().unwrap();
+    server.process.wait().unwrap();
+    let prog = progress(&silent);
+    let links = Links::new(false);
+    let walk = Walk::new(&prog, &links);
+    let error = upload_item(&server.sftp, source.clone(), &text(&dir), "a.txt", walk)
+        .await
+        .unwrap_err();
+    assert!(error.contains("may remain on the server"), "{error}");
+    assert!(error.contains(".sfb-partial-"), "{error}");
+    assert!(source.exists());
 }

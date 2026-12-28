@@ -11,7 +11,7 @@ use russh_sftp::client::fs::Metadata;
 use russh_sftp::client::SftpSession;
 use tokio::sync::OnceCell;
 
-use crate::filesystem::copy::STAGING_PREFIX;
+use crate::filesystem::copy::staging_name;
 
 // Whether something on the server is neither a file, a folder nor a link. A server may leave the
 // type out; that item is treated as a file.
@@ -113,7 +113,7 @@ pub(super) async fn detect_link_order(
     sftp: &SftpSession,
     dir: &str,
 ) -> Result<LinkOrder, String> {
-    let base = format!("{dir}/{STAGING_PREFIX}{}", uuid::Uuid::new_v4().simple());
+    let base = format!("{dir}/{}", staging_name());
     let first = format!("{base}-a");
     let second = format!("{base}-b");
     sftp.symlink(first.as_str(), second.as_str())

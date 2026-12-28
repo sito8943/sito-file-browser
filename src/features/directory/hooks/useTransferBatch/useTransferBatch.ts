@@ -18,7 +18,7 @@ import type {
   TransferCancel,
   UseTransferBatchArgs,
 } from "./types";
-import { isCancellable, isTransferCancelled } from "./utils";
+import { isTransferCancelled } from "./utils";
 
 // Copies or moves a list of items one by one, with status-bar progress, and lets the user cancel:
 // the current item is undone by the backend, the ones already done stay, the rest is not started.
@@ -41,9 +41,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
       let outsideLinks = 0;
       let cancelled = false;
 
-      setBatch(
-        isCancellable(sources, destDir) ? { id, cancelling: false } : null,
-      );
+      setBatch({ id, cancelling: false });
       try {
         for (const [index, source] of sources.entries()) {
           if (cancelledIds.current.has(id)) {

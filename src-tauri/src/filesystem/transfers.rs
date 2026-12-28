@@ -91,7 +91,7 @@ impl Drop for RunningTransfer {
     }
 }
 
-// Ask a running local copy or move to stop. It ends with TRANSFER_CANCELLED, or normally when it
+// Ask a running copy or move to stop. It ends with TRANSFER_CANCELLED, or normally when it
 // was already finishing.
 #[tauri::command]
 pub fn cancel_transfer(id: String, transfers: State<'_, Transfers>) {

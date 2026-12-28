@@ -522,7 +522,7 @@ export type TransferOutcome = { dest: string; outsideLinks: number };
 
 // Filesystem operations. These throw on error (the Rust command returns a Result) so callers can surface it.
 // copy/move stream byte progress over an IPC Channel; pass `onProgress` to observe it.
-// `transferId` makes a local one cancellable.
+// `transferId` makes it cancellable.
 export const copyEntry = async (
   source: string,
   destDir: string,
@@ -554,7 +554,7 @@ export const moveEntry = async (
   })) as TransferOutcome;
 };
 
-// Stop a running local copy or move, by the `transferId` it was started with. That call then rejects
+// Stop a running copy or move, by the `transferId` it was started with. That call then rejects
 // with TRANSFER_CANCELLED_ERROR, or resolves when it was already finishing.
 export const cancelTransfer = async (id: string): Promise<void> =>
   await invoke("cancel_transfer", { id });

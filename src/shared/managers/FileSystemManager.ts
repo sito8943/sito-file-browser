@@ -197,7 +197,7 @@ export class FileSystemManager {
     return api.moveEntry(source, destDir, onProgress, transferId);
   }
 
-  // Stop the local copy or move started with this id.
+  // Stop the copy or move started with this id.
   cancelTransfer(transferId: string): Promise<void> {
     return api.cancelTransfer(transferId);
   }
