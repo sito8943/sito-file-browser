@@ -1,7 +1,7 @@
 # Safe Copy Plan (copiar y mover sin perder nada)
 
-Plan creado el 27 de diciembre de 2026. Fases 1 a 5 implementadas en la rama `0.28.0`
-(falta probarlas en la app y por SFTP); el resto es solo diseño.
+Plan creado el 27 de diciembre de 2026. **Hecho:** fases 1 a 5 publicadas en la 0.28.0 y probadas en
+la app y por SFTP. Lo pendiente para servidores siguió en `SFTP_SAFE_TRANSFER_PLAN.md` (0.29.0).
 
 ## Objetivo
 

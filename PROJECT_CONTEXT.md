@@ -324,6 +324,8 @@ Use explicit `cfg`/platform branches and return errors instead of panicking.
   UI side is `useTransferBatch`, shared by paste and drag-and-drop.
 - `src-tauri/src/filesystem/archive.rs`: archive compression/extraction.
 - `src-tauri/src/filesystem/sftp.rs`: SSH/SFTP connections, remote operations, keychain, cache.
+  Transfers are staged, cancellable and keep links (`sftp/links.rs`); `sftp/tree_tests.rs` runs them
+  against the machine's own OpenSSH `sftp-server`.
 - `src-tauri/src/filesystem/smb.rs`: SMB diagnostics and native mounts.
 - `src-tauri/src/filesystem/tags.rs`: Finder tags.
 - `src-tauri/src/filesystem/volumes.rs`: mounted volumes and host information.

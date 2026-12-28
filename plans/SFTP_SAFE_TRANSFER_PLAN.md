@@ -1,7 +1,8 @@
 # SFTP Safe Transfer Plan (copias por servidor tan seguras como las locales)
 
-Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Solo diseño, sin código.** Cierra lo que
-`SAFE_COPY_PLAN.md` dejó pendiente. Va antes que `NAME_CONFLICT_PLAN.md`, que se apoya en la Fase 1.
+Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fases 1 a 4 implementadas en la rama `0.29.0`**;
+falta probar en un servidor real la cancelación de una descarga. Cierra lo que `done/SAFE_COPY_PLAN.md`
+dejó pendiente. Va antes que `NAME_CONFLICT_PLAN.md`, que se apoya en la Fase 1.
 
 ## Objetivo
 
@@ -90,7 +91,7 @@ la conexión activa, no deja restos y conserva el origen.
 1. `emit_err` traduce los marcadores conocidos y añade el código aparte, para que un script no dependa del
    texto: `{"ok": false, "error": "a folder can't be placed inside itself", "code": "COPY_INTO_SELF"}`.
 2. Una sola tabla marcador → texto. Revisar `ACCESS_DENIED` con el mismo criterio.
-3. Documentar `code` en el `envelope` de `sfb api-resources`.
+3. Documentar `code` y sus valores (`errorCodes`) en `sfb schema`.
 
 Quien compare hoy `error` con `COPY_INTO_SELF` deberá usar `code`: decirlo en el changelog.
 
