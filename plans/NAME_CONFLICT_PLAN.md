@@ -1,6 +1,6 @@
 # Name Conflict Plan (elegir qué hacer si el nombre ya existe)
 
-Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fases 1 y 2 implementadas**
+Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fases 1, 2 y 3 implementadas**
 (`conflict.rs`, `trash.rs`, `ConflictDialog`), sin probar en la app; el resto es solo diseño. Los servidores se apoyan en
 `SFTP_SAFE_TRANSFER_PLAN.md`, ya implementado.
 
@@ -93,7 +93,7 @@ había uno con el mismo nombre en la Papelera.
 - Rehacer: repetir con la misma elección, guardando la nueva ruta de la Papelera.
 - Si la Papelera se vació, avisar de que el elemento reemplazado ya no se puede recuperar, y deshacer el
   resto.
-- Un Replace en un servidor no entra en el historial.
+- (Pasa a la Fase 4) Un Replace en un servidor no entra en el historial.
 
 ### Fase 4: Servidores y `sfb`
 

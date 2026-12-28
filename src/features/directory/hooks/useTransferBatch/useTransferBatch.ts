@@ -10,7 +10,7 @@ import {
   type OperationFailure,
 } from "../useBatchFailures";
 import type { Transfer } from "../useFileOperations/types";
-import { progressLabel } from "../useFileOperations/utils";
+import { progressLabel, toTransfer } from "../useFileOperations/utils";
 
 import type {
   CancellableBatch,
@@ -59,7 +59,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
             const outcome = isCopy
               ? await fs.copy(source, destDir, onProgress, id, onConflict)
               : await fs.move(source, destDir, onProgress, id, onConflict);
-            transfers.push({ from: source, to: outcome.dest });
+            transfers.push(toTransfer(source, outcome, onConflict));
             outsideLinks += outcome.outsideLinks;
           } catch (err) {
             if (isTransferCancelled(err)) {

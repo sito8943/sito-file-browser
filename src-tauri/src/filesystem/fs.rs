@@ -2167,6 +2167,49 @@ mod tests {
         }
     }
 
+    // What undoing a Replace does: take the new item away, then bring the old one back.
+    #[test]
+    fn replaced_item_comes_back_to_its_place() {
+        let root = TestDir::new("undo_replace");
+        let (config, trash) = (root.dir("config"), root.dir("trash"));
+        let (from, to) = (root.dir("from"), root.dir("to"));
+        fs::write(from.join("a.txt"), b"new").unwrap();
+        fs::write(to.join("a.txt"), b"old").unwrap();
+        // The name was already in the Trash.
+        fs::write(trash.join("a.txt"), b"other").unwrap();
+        let trash_it = |path: &Path| {
+            let in_trash = unique_dest(&trash, path.file_name().unwrap());
+            fs::rename(path, &in_trash).map_err(|e| e.to_string())?;
+            record_trash_origin(&config, path, Some(&in_trash));
+            Ok(Some(in_trash))
+        };
+
+        // Twice: undoing, redoing and undoing again.
+        for _ in 0..2 {
+            let outcome = move_entry_core(
+                &from.join("a.txt").to_string_lossy(),
+                &to.to_string_lossy(),
+                &ConflictPolicy::Replace(&trash_it),
+                &mut |_, _| {},
+                &CancelFlag::default(),
+            )
+            .unwrap();
+            assert_eq!(fs::read(to.join("a.txt")).unwrap(), b"new");
+
+            move_to(Path::new(&outcome.dest), &from).unwrap();
+            let in_trash = outcome.replaced_in_trash.unwrap();
+            let restored = restore_trashed_core(&config, &in_trash).unwrap().unwrap();
+            assert_eq!(Path::new(&restored), to.join("a.txt"));
+            assert_eq!(fs::read(&restored).unwrap(), b"old");
+            assert_eq!(fs::read(from.join("a.txt")).unwrap(), b"new");
+        }
+        assert_eq!(fs::read(trash.join("a.txt")).unwrap(), b"other");
+        // Nothing is known about an item that was never trashed.
+        assert!(restore_trashed_core(&config, &trash.join("gone.txt").to_string_lossy())
+            .unwrap()
+            .is_none());
+    }
+
     #[test]
     fn move_relocates_the_item() {
         let root = TestDir::new("move");

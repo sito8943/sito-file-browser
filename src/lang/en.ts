@@ -1097,6 +1097,8 @@ export const en = {
     renamed: (name: string) => `Renamed to "${name}"`,
     undone: (label: string) => `Undone — ${label}`,
     redone: (label: string) => `Redone — ${label}`,
+    nothingToUndo: "Nothing to undo",
+    nothingToRedo: "Nothing to redo",
     accessDenied: {
       title: "Can't read this folder",
       description:
@@ -1157,6 +1159,8 @@ export const en = {
     rename: (reason: string) => `Could not rename: ${reason}`,
     undo: (reason: string) => `Could not undo: ${reason}`,
     redo: (reason: string) => `Could not redo: ${reason}`,
+    notRestored: (label: string) =>
+      `Could not bring ${label} back from the Trash`,
     createFolder: (reason: string) => `Could not create folder: ${reason}`,
     createTextFile: (reason: string) => `Could not create text file: ${reason}`,
     copyImage: (reason: string) => `Could not copy image: ${reason}`,

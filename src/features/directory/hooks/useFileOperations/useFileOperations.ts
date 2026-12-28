@@ -21,7 +21,7 @@ import {
 
 import { CONFLICT_CHOICE } from "../../components/ConflictDialog";
 import { useConflicts } from "../../providers/ConflictProvider";
-import { useHistory } from "../useHistory";
+import { HISTORY_STATUS, useHistory } from "../useHistory";
 import { useTransferBatch, type TransferItem } from "../useTransferBatch";
 import {
   BATCH_OPERATION,
@@ -341,7 +341,7 @@ export const useFileOperations = ({
       if (transfers.length)
         record(
           isCopy
-            ? copyHistoryEntry(fs, transfers, destDir, label)
+            ? copyHistoryEntry(fs, transfers, label)
             : moveHistoryEntry(fs, transfers, label),
         );
       if (outsideLinks)
@@ -535,8 +535,14 @@ export const useFileOperations = ({
   // (the change may be in another folder, which the directory watcher picks up on its own).
   const undo = useCallback(async () => {
     try {
-      const entry = await undoHistory();
-      if (entry) notify(t.directory.undone(entry.label), TOAST_TYPE.SUCCESS);
+      const result = await undoHistory();
+      if (result.status === HISTORY_STATUS.EMPTY)
+        notify(t.directory.nothingToUndo, TOAST_TYPE.INFO);
+      if (result.status !== HISTORY_STATUS.DONE) return;
+      const { label, notRestored } = result;
+      notify(t.directory.undone(label), TOAST_TYPE.SUCCESS);
+      if (notRestored.length)
+        notify(t.errors.notRestored(entryLabel(notRestored)), TOAST_TYPE.ERROR);
     } catch (err) {
       notify(t.errors.undo(String(err)), TOAST_TYPE.ERROR);
     }
@@ -546,8 +552,11 @@ export const useFileOperations = ({
 
   const redo = useCallback(async () => {
     try {
-      const entry = await redoHistory();
-      if (entry) notify(t.directory.redone(entry.label), TOAST_TYPE.SUCCESS);
+      const result = await redoHistory();
+      if (result.status === HISTORY_STATUS.EMPTY)
+        notify(t.directory.nothingToRedo, TOAST_TYPE.INFO);
+      if (result.status !== HISTORY_STATUS.DONE) return;
+      notify(t.directory.redone(result.label), TOAST_TYPE.SUCCESS);
     } catch (err) {
       notify(t.errors.redo(String(err)), TOAST_TYPE.ERROR);
     }
