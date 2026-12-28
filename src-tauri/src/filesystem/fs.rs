@@ -1118,7 +1118,7 @@ fn prune_cache_dir(cache_dir: &Path, max_bytes: u64) {
 
 // Marker returned when a directory cannot be read due to OS privacy/permission protection
 // (e.g. macOS TCC guards ~/.Trash). The frontend matches this to prompt for Full Disk Access.
-const ACCESS_DENIED: &str = "ACCESS_DENIED";
+pub const ACCESS_DENIED: &str = "ACCESS_DENIED";
 
 // Local core: list a directory on the local filesystem. Shared by the CLI, `typeahead_core`, and
 // the routing command below — this one only ever sees local paths.
@@ -1184,7 +1184,7 @@ pub fn open_file(path: String) -> Result<(), String> {
 
 // Marker returned when a folder would be copied or moved into itself or one of its descendants.
 // The frontend matches this to show a readable reason.
-pub(crate) const COPY_INTO_SELF: &str = "COPY_INTO_SELF";
+pub const COPY_INTO_SELF: &str = "COPY_INTO_SELF";
 
 // Whether both paths lead to the same item (links followed). Identity instead of text, so another
 // letter case or a link in the path can't hide a match.

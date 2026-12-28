@@ -5,7 +5,7 @@
 //! machine-oriented: named `--flags` in, a JSON envelope out, deterministic exit codes.
 //!
 //!   { "ok": true,  "data": <result> }   → exit 0
-//!   { "ok": false, "error": "<msg>" }   → exit 1
+//!   { "ok": false, "error": "<msg>" }   → exit 1, plus "code" for the errors in ERROR_CODES
 //!
 //! An agent discovers the full surface without docs via `sfb api-resources`, `sfb explain`, or
 //! `sfb schema`. The execution table and its resource-operation map are declarative; every legacy
@@ -1629,8 +1629,25 @@ fn emit_ok(data: Value) -> ! {
     exit(0);
 }
 fn emit_err(msg: String) -> ! {
-    println!("{}", json!({ "ok": false, "error": msg }));
+    println!("{}", error_envelope(&msg));
     exit(1);
+}
+
+// Markers the cores return for errors that callers handle by themselves, with a readable text. The
+// marker goes in "code", so a script does not depend on the text.
+const ERROR_CODES: &[(&str, &str)] = &[
+    (fs::COPY_INTO_SELF, "a folder can't be placed inside itself"),
+    (
+        fs::ACCESS_DENIED,
+        "permission denied (on macOS, the terminal may need Full Disk Access)",
+    ),
+];
+
+fn error_envelope(msg: &str) -> Value {
+    match ERROR_CODES.iter().find(|(code, _)| *code == msg) {
+        Some((code, text)) => json!({ "ok": false, "error": text, "code": code }),
+        None => json!({ "ok": false, "error": msg }),
+    }
 }
 
 fn arg_aliases(command: &str, canonical: &str) -> Vec<&'static str> {
@@ -1847,7 +1864,8 @@ fn schema() -> Result<Value, String> {
     Ok(json!({
         "apiVersion": "sfb/v1alpha1",
         "tool": "sfb",
-        "envelope": { "ok": "bool", "data": "present when ok", "error": "present when !ok" },
+        "envelope": { "ok": "bool", "data": "present when ok", "error": "present when !ok, for people", "code": "present when !ok and the error has a fixed code" },
+        "errorCodes": ERROR_CODES.iter().map(|(code, _)| *code).collect::<Vec<_>>(),
         "resources": resource_values(),
         "commands": commands?,
     }))
@@ -2034,6 +2052,17 @@ mod tests {
                 .expect("rewritten arguments should parse");
         assert_eq!(parsed.require("path"), Ok("/tmp"));
         assert_eq!(parsed.require("query"), Ok("invoice"));
+    }
+
+    #[test]
+    fn known_errors_are_readable_and_keep_their_code() {
+        let envelope = error_envelope("COPY_INTO_SELF");
+        assert_eq!(envelope["code"], "COPY_INTO_SELF");
+        assert_eq!(envelope["error"], "a folder can't be placed inside itself");
+        assert_eq!(error_envelope("ACCESS_DENIED")["code"], "ACCESS_DENIED");
+
+        let other = error_envelope("no such file");
+        assert_eq!(other, json!({ "ok": false, "error": "no such file" }));
     }
 
     #[test]
