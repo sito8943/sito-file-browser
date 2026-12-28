@@ -1,7 +1,7 @@
 # SFTP Safe Transfer Plan (copias por servidor tan seguras como las locales)
 
 Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fases 1 a 4 implementadas en la rama `0.29.0`**;
-falta probar en un servidor real la cancelación de una descarga. Cierra lo que `done/SAFE_COPY_PLAN.md`
+sin probar en un servidor real: cancelar una descarga y la mejora de velocidad. Cierra lo que `done/SAFE_COPY_PLAN.md`
 dejó pendiente. Va antes que `NAME_CONFLICT_PLAN.md`, que se apoya en la Fase 1.
 
 ## Objetivo

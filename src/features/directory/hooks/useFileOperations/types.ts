@@ -8,6 +8,9 @@ export type Clipboard = { paths: string[]; mode: ClipboardMode } | null;
 // destination). Undo/redo builders track each item's live location off these pairs.
 export type Transfer = { from: string; to: string };
 
+// An item moved to the Trash, and its real path there when the platform tells it.
+export type TrashedItem = { from: string; inTrash: string | null };
+
 // In-flight batch operation, for the status-bar progress bar. `done` counts completed items
 // out of `total` (item-level granularity: one tick per path).
 export type OperationProgress = { label: string; done: number; total: number };

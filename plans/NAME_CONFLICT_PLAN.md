@@ -1,7 +1,8 @@
 # Name Conflict Plan (elegir qué hacer si el nombre ya existe)
 
-Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Solo diseño, sin código.** Depende de la Fase 2 de
-`SFTP_SAFE_TRANSFER_PLAN.md` para los servidores; en local puede ir antes.
+Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fase 1 implementada** (`conflict.rs`,
+`trash.rs`), sin probar con la Papelera real; el resto es solo diseño. Los servidores se apoyan en
+`SFTP_SAFE_TRANSFER_PLAN.md`, ya implementado.
 
 ## Objetivo
 

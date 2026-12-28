@@ -119,6 +119,7 @@ fn main() {
             filesystem::fs::search_directory,
             filesystem::fs::can_write,
             filesystem::fs::open_file,
+            filesystem::conflict::find_name_conflicts,
             filesystem::fs::copy_entry,
             filesystem::fs::move_entry,
             filesystem::transfers::cancel_transfer,

@@ -17,7 +17,8 @@ use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use super::fs::{entry_total_bytes, name_is_taken, unique_dest};
+use super::conflict::{place, ConflictPolicy, Placed};
+use super::fs::{entry_total_bytes, name_is_taken};
 use super::transfers::{CancelFlag, TRANSFER_CANCELLED};
 
 #[cfg(target_os = "macos")]
@@ -117,6 +118,7 @@ pub(super) fn staging_name() -> String {
 pub(super) struct Staging {
     pub(super) path: PathBuf,
     placed: bool,
+    unlocked: bool,
 }
 
 impl Staging {
@@ -124,11 +126,12 @@ impl Staging {
         Staging {
             path: dest_dir.join(staging_name()),
             placed: false,
+            unlocked: false,
         }
     }
 
     // Rename to the name `free_name` picks, never over an existing item. For copies that took no
-    // protection from their original (see `place`).
+    // protection from their original (see `rename_to`).
     pub(super) fn place_as(&mut self, free_name: impl Fn() -> PathBuf) -> io::Result<PathBuf> {
         for _ in 0..MAX_NAME_ATTEMPTS {
             let dest = free_name();
@@ -145,31 +148,23 @@ impl Staging {
         Err(ErrorKind::AlreadyExists.into())
     }
 
-    // Rename to a free name for `name`, never over an existing item.
-    fn place(&mut self, source: &Path, dest_dir: &Path, name: &OsStr) -> io::Result<PathBuf> {
-        let mut unlocked = false;
-        for _ in 0..MAX_NAME_ATTEMPTS {
-            let dest = unique_dest(dest_dir, name);
-            match rename_new(&self.path, &dest) {
-                Ok(()) => {
-                    self.placed = true;
-                    if unlocked {
-                        restore_attributes(source, &dest);
-                    }
-                    return Ok(dest);
-                }
-                // Someone took the name meanwhile: pick another one.
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-                // The copy is as protected as its original (a locked file, or a "deny delete" rule
-                // like the one on ~/Documents), and that forbids renaming it too.
-                Err(error) if error.kind() == ErrorKind::PermissionDenied && !unlocked => {
-                    unlock(&self.path);
-                    unlocked = true;
-                }
-                Err(error) => return Err(error),
-            }
+    // Rename to exactly `dest`, never over an existing item. Can be called again with another path.
+    fn rename_to(&mut self, source: &Path, dest: &Path) -> io::Result<()> {
+        let mut renamed = rename_new(&self.path, dest);
+        // The copy is as protected as its original (a locked file, or a "deny delete" rule like the
+        // one on ~/Documents), and that forbids renaming it too.
+        let denied = matches!(&renamed, Err(e) if e.kind() == ErrorKind::PermissionDenied);
+        if denied && !self.unlocked {
+            unlock(&self.path);
+            self.unlocked = true;
+            renamed = rename_new(&self.path, dest);
         }
-        Err(ErrorKind::AlreadyExists.into())
+        renamed?;
+        self.placed = true;
+        if self.unlocked {
+            restore_attributes(source, dest);
+        }
+        Ok(())
     }
 }
 
@@ -189,16 +184,17 @@ impl Drop for Staging {
     }
 }
 
-// Copy `source` into `dest_dir` under a free name and return the final path. `progress` receives
+// Copy `source` into `dest_dir`; `policy` decides what happens if `name` is taken. `progress` receives
 // (copied bytes, total bytes). A cancel leaves nothing behind and returns TRANSFER_CANCELLED; once the
 // copy has its final name it is too late to cancel and the copy counts as done.
 pub(crate) fn copy_item(
     source: &Path,
     dest_dir: &Path,
     name: &OsStr,
+    policy: &ConflictPolicy<'_>,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &CancelFlag,
-) -> Result<PathBuf, String> {
+) -> Result<Placed, String> {
     let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
     let mut reporter = Reporter::start(total_bytes(source, &metadata), progress, cancel);
 
@@ -209,12 +205,13 @@ pub(crate) fn copy_item(
         return Err(TRANSFER_CANCELLED.to_string());
     }
     copied.map_err(|e| e.describe(source))?;
-    let dest = staging
-        .place(source, dest_dir, name)
-        .map_err(|e| e.to_string())?;
+    let placed = place(policy, dest_dir, name, &mut |dest| {
+        staging.rename_to(source, dest)
+    })
+    .map_err(|e| e.to_string())?;
 
     reporter.finish();
-    Ok(dest)
+    Ok(placed)
 }
 
 // Remove a file, link or folder tree. A link is removed itself, not what it points to.
@@ -263,7 +260,7 @@ fn special_file_error() -> io::Error {
 }
 
 #[cfg(target_os = "macos")]
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     match macos::rename_exclusive(from, to) {
         // Not every volume can refuse an existing name by itself.
         Err(error) if error.raw_os_error() == Some(libc::ENOTSUP) => rename_checked(from, to),
@@ -272,7 +269,7 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     rename_checked(from, to)
 }
 

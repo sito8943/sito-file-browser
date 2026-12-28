@@ -178,14 +178,23 @@ export class FileSystemManager {
     return api.writeTextFile(path, content);
   }
 
+  // The names already taken in the destination, to ask before a copy or move.
+  findNameConflicts(
+    sources: string[],
+    destDir: string,
+  ): Promise<api.NameConflict[]> {
+    return api.findNameConflicts(sources, destDir);
+  }
+
   // Resolve to where the item ended up (see TransferOutcome).
   copy(
     source: string,
     destDir: string,
     onProgress?: (progress: api.CopyProgress) => void,
     transferId?: string,
+    onConflict?: api.OnConflict,
   ): Promise<api.TransferOutcome> {
-    return api.copyEntry(source, destDir, onProgress, transferId);
+    return api.copyEntry(source, destDir, onProgress, transferId, onConflict);
   }
 
   move(
@@ -193,8 +202,9 @@ export class FileSystemManager {
     destDir: string,
     onProgress?: (progress: api.CopyProgress) => void,
     transferId?: string,
+    onConflict?: api.OnConflict,
   ): Promise<api.TransferOutcome> {
-    return api.moveEntry(source, destDir, onProgress, transferId);
+    return api.moveEntry(source, destDir, onProgress, transferId, onConflict);
   }
 
   // Stop the copy or move started with this id.
@@ -221,7 +231,8 @@ export class FileSystemManager {
     return api.copyImage(path, rotation);
   }
 
-  trash(path: string): Promise<void> {
+  // Resolve to the real path in the Trash, or null when it isn't known.
+  trash(path: string): Promise<string | null> {
     return api.deleteEntry(path);
   }
 

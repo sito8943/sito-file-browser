@@ -3,7 +3,7 @@ import { t } from "@/lang";
 import type { FileSystemManager } from "@/shared/managers/FileSystemManager";
 import type { HistoryEntry } from "../useHistory";
 import { PROGRESS_LABELS } from "./constants";
-import type { ProgressOperation, Transfer } from "./types";
+import type { ProgressOperation, Transfer, TrashedItem } from "./types";
 
 // Replace the final segment of a path with `newName`, keeping its parent folder. Handles both
 // "/" and "\" separators.
@@ -68,29 +68,32 @@ export const copyHistoryEntry = (
 };
 
 // Undo/redo for a trash (move-to-Trash): undo puts each item back via restoreTrashed, addressing
-// it by its expected location in the system Trash (`trashDir/<name>`); redo trashes the restored
-// items again. `trashDir` is the user's ~/.Trash — undo of the common case (item still there under
-// its own name) works; a conflict-renamed or FDA-gated item simply isn't restored (caller toasts).
+// it by its real location in the Trash; redo trashes the restored items again. When the platform
+// doesn't tell that location, it is guessed as `trashDir/<name>` (`trashDir` is the user's ~/.Trash).
 export const trashHistoryEntry = (
   fs: FileSystemManager,
-  targets: string[],
+  trashed: TrashedItem[],
   trashDir: string,
   label: string,
 ): HistoryEntry => {
-  let inTrash = targets.map((target) => `${trashDir}/${basename(target)}`);
+  const locate = ({ from, inTrash }: TrashedItem) =>
+    inTrash ?? `${trashDir}/${basename(from)}`;
+  let paths = trashed.map(locate);
   let restored: string[] = [];
   return {
     label,
     undo: async () => {
       restored = [];
-      for (const path of inTrash) {
+      for (const path of paths) {
         const dest = await fs.restoreTrashed(path);
         if (dest) restored.push(dest);
       }
     },
     redo: async () => {
-      for (const path of restored) await fs.trash(path);
-      inTrash = restored.map((path) => `${trashDir}/${basename(path)}`);
+      const next: string[] = [];
+      for (const from of restored)
+        next.push(locate({ from, inTrash: await fs.trash(from) }));
+      paths = next;
     },
   };
 };

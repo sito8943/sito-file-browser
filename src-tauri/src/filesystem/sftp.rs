@@ -1602,6 +1602,7 @@ pub async fn transfer(
             Ok(TransferOutcome {
                 dest: remote_url(&conn, &dest),
                 outside_links: links.outside(),
+                replaced_in_trash: None,
             })
         }
         // Remote → local: download.
@@ -1628,6 +1629,7 @@ pub async fn transfer(
             Ok(TransferOutcome {
                 dest: dest.to_string_lossy().into_owned(),
                 outside_links: links.outside(),
+                replaced_in_trash: None,
             })
         }
         // Remote → remote: server-side rename when moving within one host, else byte round-trip.
@@ -1675,6 +1677,7 @@ pub async fn transfer(
             Ok(TransferOutcome {
                 dest: remote_url(&dc, &dest),
                 outside_links: links.outside(),
+                replaced_in_trash: None,
             })
         }
         (Target::Local(_), Target::Local(_)) => {

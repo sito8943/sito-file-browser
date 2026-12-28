@@ -37,6 +37,7 @@ import {
 import type {
   Clipboard,
   OperationProgress,
+  TrashedItem,
   UseFileOperationsArgs,
 } from "./types";
 
@@ -137,7 +138,7 @@ export const useFileOperations = ({
       });
       const failures: OperationFailure[] = [];
       // The items that actually reached the Trash — the ones a trash undo can put back.
-      const trashed: string[] = [];
+      const trashed: TrashedItem[] = [];
       try {
         for (const [index, target] of targets.entries()) {
           setProgress(
@@ -148,9 +149,12 @@ export const useFileOperations = ({
               },
           );
           try {
-            await (permanent ? fs.deletePermanently(target) : fs.trash(target));
-            // Remote removals don't reach any Trash, so they're not put-back-able.
-            if (!permanent && !remote) trashed.push(target);
+            if (permanent) await fs.deletePermanently(target);
+            else {
+              const inTrash = await fs.trash(target);
+              // Remote removals don't reach any Trash, so they're not put-back-able.
+              if (!remote) trashed.push({ from: target, inTrash });
+            }
           } catch (err) {
             failures.push(toFailure(target, err));
           }
@@ -168,7 +172,8 @@ export const useFileOperations = ({
       // A trash is reversible (put-back); a permanent delete is not, so it's never recorded.
       if (trashed.length) {
         const trashDir = await join(await homeDir(), TRASH_DIR_NAME);
-        record(trashHistoryEntry(fs, trashed, trashDir, entryLabel(trashed)));
+        const label = entryLabel(trashed.map((item) => item.from));
+        record(trashHistoryEntry(fs, trashed, trashDir, label));
       }
 
       if (!failures.length)
