@@ -17,11 +17,11 @@ Papelera. En un servidor no hay Papelera, así que el diálogo avisa de que es p
 - Se pregunta **antes de empezar**, con todos los conflictos ya conocidos. La copia no se para a mitad.
 - Un diálogo por conflicto con nombre, tamaño y fecha de los dos elementos, y una casilla "Apply to all"
   cuando quedan más. Orden de botones: Skip, Replace, Keep both (por defecto, Enter).
-- Escape o cerrar cancela toda la operación: no se copia nada y lo cortado sigue cortado.
+- Escape o cerrar cancela toda la operación: no se copia nada y lo cortado deja de estar cortado.
 - Sin conflictos no aparece nada: igual que hoy.
 - Copiar un elemento en su propia carpeta no pregunta: crea "x copy", como hoy.
 - Dos orígenes con el mismo nombre (posible desde la búsqueda): se conservan ambos.
-- Al mover, lo omitido sigue en su sitio y sigue cortado. El aviso final cuenta lo omitido aparte: "8 moved,
+- Al mover, lo omitido sigue en su sitio y deja de estar cortado. El aviso final cuenta lo omitido aparte: "8 moved,
   2 skipped". No es un fallo.
 
 ## Reemplazar carpetas
@@ -118,7 +118,7 @@ Automáticos (Rust), en carpeta temporal propia y con una Papelera simulada, nun
 - `Fail` no modifica nada.
 
 A mano (no hay runner de JS): pegar y arrastrar con 1 y con 10 conflictos; "Apply to all"; Escape; mover con
-omitidos y volver a pegar; deshacer y rehacer cada opción; un disco externo; un servidor en una carpeta de
+omitidos (nada queda cortado); deshacer y rehacer cada opción; un disco externo; un servidor en una carpeta de
 prueba; teclado y nombres largos.
 
 ## Verificación (la ejecuta el desarrollador)

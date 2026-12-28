@@ -273,7 +273,7 @@ export const useFileOperations = ({
   );
 
   // Look for names already taken in `destDir` and ask about them. Resolves to the items to transfer
-  // (the skipped ones left out), or null when the user cancelled or the check failed.
+  // (the skipped ones left out), or null when the user cancelled. Rejects if the check failed.
   const planTransfer = useCallback(
     async (
       sources: string[],
@@ -287,9 +287,6 @@ export const useFileOperations = ({
       let conflicts;
       try {
         conflicts = await fs.findNameConflicts(sources, destDir);
-      } catch (err) {
-        notify(t.errors.checkNames(String(err)), TOAST_TYPE.ERROR);
-        return null;
       } finally {
         clearTimeout(indicator);
         // Only its own message: another batch may be running.
@@ -312,18 +309,23 @@ export const useFileOperations = ({
   );
 
   // Copy or move items into `destDir`, then report it: toast, failures and one undo entry for what
-  // was really transferred. Resolves to the items left when the user cancelled or skipped some,
-  // otherwise null.
+  // was really transferred. Resolves to the items still to do when the check failed or the user
+  // stopped it halfway, otherwise null: skipping items or closing the dialog is an answer, so nothing
+  // is left to do.
   const transferItems = useCallback(
     async (sources: string[], destDir: string, isCopy: boolean) => {
-      const items = await planTransfer(sources, destDir);
-      if (!items) return { remaining: sources };
-      const planned = new Set(items.map((item) => item.source));
-      const skipped = sources.filter((source) => !planned.has(source));
-      const leftOut = skipped.length ? { remaining: skipped } : null;
+      let items;
+      try {
+        items = await planTransfer(sources, destDir);
+      } catch (err) {
+        notify(t.errors.checkNames(String(err)), TOAST_TYPE.ERROR);
+        return { remaining: sources };
+      }
+      if (!items) return null;
+      const skipped = sources.length - items.length;
       if (!items.length) {
-        notify(t.directory.skipped(skipped.length), TOAST_TYPE.INFO);
-        return leftOut;
+        notify(t.directory.skipped(skipped), TOAST_TYPE.INFO);
+        return null;
       }
 
       const { transfers, outsideLinks, failures, cancelled } =
@@ -350,24 +352,24 @@ export const useFileOperations = ({
           ? t.directory.copyCancelled
           : t.directory.moveCancelled;
         notify(message(done.length, items.length), TOAST_TYPE.INFO);
-        return { remaining: sources.filter((path) => !done.includes(path)) };
+        return {
+          remaining: items
+            .map((item) => item.source)
+            .filter((source) => !done.includes(source)),
+        };
       }
       if (!failures.length) {
         // The toast jumps to the destination folder and selects what landed there.
         notify(
-          (isCopy ? t.directory.pasted : t.directory.moved)(
-            label,
-            skipped.length,
-          ),
+          (isCopy ? t.directory.pasted : t.directory.moved)(label, skipped),
           TOAST_TYPE.SUCCESS,
           revealAction(
             destDir,
             transfers.map((transfer) => transfer.to),
           ),
         );
-      } else if (skipped.length)
-        notify(t.directory.skipped(skipped.length), TOAST_TYPE.INFO);
-      return leftOut;
+      } else if (skipped) notify(t.directory.skipped(skipped), TOAST_TYPE.INFO);
+      return null;
     },
     [fs, planTransfer, record, reportFailures, revealAction, runTransfers],
   );
@@ -387,8 +389,8 @@ export const useFileOperations = ({
 
     const left = await transferItems(sources, path, isCopy);
 
-    // Items a move skipped or didn't reach because it was cancelled stay cut, so pasting again carries on. Something copied or
-    // cut meanwhile is left alone.
+    // A cut is used up by pasting it. Only a move that failed to start or was stopped halfway keeps
+    // the rest cut, so pasting again carries on. Something copied or cut meanwhile is left alone.
     if (clipboard.mode === CLIPBOARD_MODE.CUT)
       setClipboard((current) => {
         if (current !== clipboard) return current;
