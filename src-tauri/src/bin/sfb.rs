@@ -17,8 +17,8 @@ use std::process::exit;
 
 use serde_json::{json, Value};
 
-use sito_file_browser_lib::filesystem::conflict::ConflictPolicy;
-use sito_file_browser_lib::filesystem::transfers::CancelFlag;
+use sito_file_browser_lib::filesystem::conflict::{ConflictPolicy, OnConflict, NAME_TAKEN};
+use sito_file_browser_lib::filesystem::transfers::{CancelFlag, TransferOutcome};
 use sito_file_browser_lib::filesystem::{actions, archive, fs, sftp, smb, tags};
 use sito_file_browser_lib::functions::sidebar;
 
@@ -81,6 +81,8 @@ const fn flag(name: &'static str, description: &'static str) -> ArgSpec {
         description,
     }
 }
+
+const ON_CONFLICT_HELP: &str = "What to do if the name is taken: keep-both (default), replace (the existing item goes to the Trash) or fail.";
 
 const COMMANDS: &[Command] = &[
     // -- Read -------------------------------------------------------------------------------
@@ -163,19 +165,9 @@ const COMMANDS: &[Command] = &[
         args: &[
             val("source", true, "File or directory to copy."),
             val("dest-dir", true, "Directory to copy it into."),
+            val("on-conflict", false, ON_CONFLICT_HELP),
         ],
-        run: |a| {
-            let mut noop = |_p, _t| {};
-            let never = CancelFlag::default();
-            let outcome = fs::copy_entry_core(
-                a.require("source")?,
-                a.require("dest-dir")?,
-                &ConflictPolicy::KeepBoth,
-                &mut noop,
-                &never,
-            )?;
-            Ok(json!({ "dest": outcome.dest }))
-        },
+        run: |a| run_transfer(a, fs::copy_entry_core),
     },
     Command {
         name: "compress",
@@ -255,19 +247,9 @@ const COMMANDS: &[Command] = &[
         args: &[
             val("source", true, "File or directory to move."),
             val("dest-dir", true, "Directory to move it into."),
+            val("on-conflict", false, ON_CONFLICT_HELP),
         ],
-        run: |a| {
-            let mut noop = |_p, _t| {};
-            let never = CancelFlag::default();
-            let outcome = fs::move_entry_core(
-                a.require("source")?,
-                a.require("dest-dir")?,
-                &ConflictPolicy::KeepBoth,
-                &mut noop,
-                &never,
-            )?;
-            Ok(json!({ "dest": outcome.dest }))
-        },
+        run: |a| run_transfer(a, fs::move_entry_core),
     },
     Command {
         name: "rename",
@@ -1476,6 +1458,42 @@ fn home() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .map_err(|e| e.to_string())
 }
+type TransferCore = fn(
+    &str,
+    &str,
+    &ConflictPolicy<'_>,
+    &mut dyn FnMut(u64, u64),
+    &CancelFlag,
+) -> Result<TransferOutcome, String>;
+
+fn parse_on_conflict(value: Option<&str>) -> Result<OnConflict, String> {
+    match value {
+        None | Some("keep-both") => Ok(OnConflict::KeepBoth),
+        Some("replace") => Ok(OnConflict::Replace),
+        Some("fail") => Ok(OnConflict::Fail),
+        Some(other) => Err(format!(
+            "--on-conflict: '{other}' is not keep-both, replace or fail"
+        )),
+    }
+}
+
+fn run_transfer(a: &Parsed, transfer: TransferCore) -> Result<Value, String> {
+    let on_conflict = parse_on_conflict(a.opt("on-conflict"))?;
+    let trash = |path: &Path| fs::trash_item(&app_config_dir()?, path);
+    let outcome = transfer(
+        a.require("source")?,
+        a.require("dest-dir")?,
+        &ConflictPolicy::new(on_conflict, &trash),
+        &mut |_, _| {},
+        &CancelFlag::default(),
+    )?;
+    let mut result = json!({ "dest": outcome.dest });
+    if let Some(path) = outcome.replaced_in_trash {
+        result["replacedInTrash"] = json!(path);
+    }
+    Ok(result)
+}
+
 fn app_config_dir() -> Result<PathBuf, String> {
     Ok(home()?
         .join("Library/Application Support")
@@ -1640,6 +1658,10 @@ fn emit_err(msg: String) -> ! {
 // marker goes in "code", so a script does not depend on the text.
 const ERROR_CODES: &[(&str, &str)] = &[
     (fs::COPY_INTO_SELF, "a folder can't be placed inside itself"),
+    (
+        NAME_TAKEN,
+        "an item with that name already exists in the destination",
+    ),
     (
         fs::ACCESS_DENIED,
         "permission denied (on macOS, the terminal may need Full Disk Access)",
@@ -2066,6 +2088,15 @@ mod tests {
 
         let other = error_envelope("no such file");
         assert_eq!(other, json!({ "ok": false, "error": "no such file" }));
+    }
+
+    #[test]
+    fn on_conflict_takes_only_its_three_values() {
+        assert_eq!(parse_on_conflict(None), Ok(OnConflict::KeepBoth));
+        assert_eq!(parse_on_conflict(Some("replace")), Ok(OnConflict::Replace));
+        assert_eq!(parse_on_conflict(Some("fail")), Ok(OnConflict::Fail));
+        assert!(parse_on_conflict(Some("overwrite")).is_err());
+        assert_eq!(error_envelope(NAME_TAKEN)["code"], "NAME_TAKEN");
     }
 
     #[test]
