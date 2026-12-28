@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.29.0]
+
+### Added
+
+- Copying or moving onto a name that is already taken asks what to do: skip, replace or keep both, one question per item, with an option to apply the answer to the rest. Closing the dialog cancels everything (`070ae6d`)
+- Replaced items go to the Trash, and undoing the copy or move brings them back. On an SSH server there is no Trash: the dialog warns that replacing can't be undone (`3dc358c`, `9387562`, `dc3c510`)
+- The Cancel button also works for copies and moves with an SSH server (`168568e`)
+- `sfb copy` and `sfb move` take `--on-conflict keep-both|replace|fail`. The default is still `keep-both` (`d187047`)
+
+### Changed
+
+- `sfb` errors for "a folder inside itself" and "permission denied" are now readable. Scripts that compare `error` with `COPY_INTO_SELF` or `ACCESS_DENIED` must compare `code` instead (`51c0f45`)
+- Transfers with SSH servers send and ask for larger pieces, to wait less on distant servers (`76aba15`)
+- Undo and redo say when there is nothing to do, instead of staying silent (`9387562`)
+- Pasting cut items uses up the cut, also when you skip them or close the dialog. Only a move that you stop halfway, or that can't start, keeps the rest cut (`e58d0ef`)
+
+### Fixed
+
+- Copies with an SSH server that fail or are cancelled leave no half-copied item under the real name. If the connection drops, the error says which temporary file may remain (`168568e`)
+- Links are copied as links to and from SSH servers. They were followed before, so a loop could fill the disk. A message says how many point to something that wasn't copied (`a0df5fd`)
+- Names sent by a server can no longer write outside the chosen folder (`a0df5fd`)
+- Undoing a delete restores the right item when the Trash has another one with the same name (`3dc358c`)
+
 ## [0.28.0]
 
 ### Added
