@@ -34,10 +34,10 @@ export const moveHistoryEntry = (
   return {
     label,
     undo: async () => {
-      for (const it of items) it.path = await fs.move(it.path, it.home);
+      for (const it of items) it.path = (await fs.move(it.path, it.home)).dest;
     },
     redo: async () => {
-      for (const it of items) it.path = await fs.move(it.path, it.dest);
+      for (const it of items) it.path = (await fs.move(it.path, it.dest)).dest;
     },
   };
 };
@@ -60,7 +60,8 @@ export const copyHistoryEntry = (
     },
     redo: async () => {
       const next: string[] = [];
-      for (const source of sources) next.push(await fs.copy(source, destDir));
+      for (const source of sources)
+        next.push((await fs.copy(source, destDir)).dest);
       copies = next;
     },
   };

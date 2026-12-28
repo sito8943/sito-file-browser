@@ -1048,6 +1048,10 @@ export const en = {
     showFailures: "Show what failed",
     showingHidden: "Showing hidden files",
     hidingHidden: "Hiding hidden files",
+    outsideLinks: (n: number) =>
+      n === 1
+        ? "1 link points to an item that wasn't included and may not work there"
+        : `${n} links point to items that weren't included and may not work there`,
     copied: (label: string) => `Copied ${label}`,
     pathCopied: (n: number) => (n === 1 ? "Path copied" : "Paths copied"),
     cut: (label: string) => `Cut ${label}`,

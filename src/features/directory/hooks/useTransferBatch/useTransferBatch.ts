@@ -38,6 +38,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
       const operation = isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE;
       const transfers: Transfer[] = [];
       const failures: OperationFailure[] = [];
+      let outsideLinks = 0;
       let cancelled = false;
 
       setBatch(
@@ -55,10 +56,11 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
             setProgress({ label, done: p.processed, total: p.total });
           setProgress({ label, done: 0, total: 0 });
           try {
-            const to = isCopy
+            const outcome = isCopy
               ? await fs.copy(source, destDir, onProgress, id)
               : await fs.move(source, destDir, onProgress, id);
-            transfers.push({ from: source, to });
+            transfers.push({ from: source, to: outcome.dest });
+            outsideLinks += outcome.outsideLinks;
           } catch (err) {
             if (isTransferCancelled(err)) {
               cancelled = true;
@@ -73,7 +75,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
         // Another batch may have started meanwhile; its button stays.
         setBatch((current) => (current?.id === id ? null : current));
       }
-      return { transfers, failures, cancelled };
+      return { transfers, outsideLinks, failures, cancelled };
     },
     [fs, setProgress],
   );

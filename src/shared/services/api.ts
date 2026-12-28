@@ -515,16 +515,20 @@ export const writeTextFile = async (
 // Byte progress streamed from a copy/move while it runs.
 export type CopyProgress = { processed: number; total: number };
 
+// What a finished copy/move resolves to. `dest` differs from destDir/basename when a name collision
+// triggered a rename (e.g. "file (1).txt"). `outsideLinks` counts the copied links whose target was
+// not copied with them (only for transfers with a server).
+export type TransferOutcome = { dest: string; outsideLinks: number };
+
 // Filesystem operations. These throw on error (the Rust command returns a Result) so callers can surface it.
 // copy/move stream byte progress over an IPC Channel; pass `onProgress` to observe it.
-// copy/move resolve to the final destination path, which differs from destDir/basename when a
-// name collision triggered a rename (e.g. "file (1).txt"). `transferId` makes a local one cancellable.
+// `transferId` makes a local one cancellable.
 export const copyEntry = async (
   source: string,
   destDir: string,
   onProgress?: (progress: CopyProgress) => void,
   transferId?: string,
-): Promise<string> => {
+): Promise<TransferOutcome> => {
   const channel = new Channel<CopyProgress>();
   if (onProgress) channel.onmessage = onProgress;
   return (await invoke("copy_entry", {
@@ -532,14 +536,14 @@ export const copyEntry = async (
     destDir,
     transferId,
     onProgress: channel,
-  })) as string;
+  })) as TransferOutcome;
 };
 export const moveEntry = async (
   source: string,
   destDir: string,
   onProgress?: (progress: CopyProgress) => void,
   transferId?: string,
-): Promise<string> => {
+): Promise<TransferOutcome> => {
   const channel = new Channel<CopyProgress>();
   if (onProgress) channel.onmessage = onProgress;
   return (await invoke("move_entry", {
@@ -547,7 +551,7 @@ export const moveEntry = async (
     destDir,
     transferId,
     onProgress: channel,
-  })) as string;
+  })) as TransferOutcome;
 };
 
 // Stop a running local copy or move, by the `transferId` it was started with. That call then rejects

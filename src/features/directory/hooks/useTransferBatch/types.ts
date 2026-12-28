@@ -17,6 +17,8 @@ export type TransferCancel = { cancelling: boolean; onCancel: () => void };
 export type TransferBatchResult = {
   // Source → real destination (conflict-renamed if needed), for the reveal toast and undo.
   transfers: Transfer[];
+  // Copied links whose target was not copied with them.
+  outsideLinks: number;
   failures: OperationFailure[];
   // True when the user stopped the batch before its last item was done.
   cancelled: boolean;

@@ -4,11 +4,31 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde::Serialize;
 use tauri::State;
 
 // Marker returned when the user cancelled the operation. The frontend matches it so a cancel is
 // not reported as a failure.
 pub(crate) const TRANSFER_CANCELLED: &str = "TRANSFER_CANCELLED";
+
+// What a finished copy or move tells the frontend.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferOutcome {
+    // The final path, which differs from the asked one when the name was taken.
+    pub(crate) dest: String,
+    // Copied links that point to something not copied with them. Only counted for servers.
+    pub(crate) outside_links: u64,
+}
+
+impl From<String> for TransferOutcome {
+    fn from(dest: String) -> Self {
+        TransferOutcome {
+            dest,
+            outside_links: 0,
+        }
+    }
+}
 
 // Set once by the UI, read by the copy engine while it works.
 #[derive(Clone, Default)]

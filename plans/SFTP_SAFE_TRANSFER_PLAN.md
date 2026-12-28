@@ -49,7 +49,7 @@ Un commit por fase. La 2 depende de la 1. La 3 y la 4 son independientes.
 4. `remote_tree_size`: `symlink_metadata`, para que el total del progreso coincida con lo copiado.
 5. Sockets, tuberías y dispositivos: el mismo error que en local (`SPECIAL_FILE_ERROR`).
 6. `safe_child_name(name)`: rechaza vacío, `.`, `..`, `/`, `\` (en Windows) y NUL. Se usa en cada nombre
-   que viene del servidor al descargar.
+   que viene de un servidor: al descargar, al copiar a otro servidor y en la caché de vistas previas.
 7. Al descargar, crear sin aceptar algo que ya exista: `create_dir` en vez de `create_dir_all` y
    `create_new` en vez de `create`. Así un servidor no puede enviar un enlace y luego escribir a través
    de él.
@@ -57,9 +57,10 @@ Un commit por fase. La 2 depende de la 1. La 3 y la 4 son independientes.
    folder and may not work there". El backend devuelve el número; el texto va en `lang/en.ts`.
 
 **Riesgo principal:** OpenSSH interpreta al revés los dos argumentos de `SSH_FXP_SYMLINK` respecto al
-estándar, y `russh-sftp` los envía en orden `linkpath`, `targetpath`. **Comprobarlo primero contra un
-servidor real**: crear un enlace y leerlo con `ls -l`. Si sale invertido, detectar OpenSSH por el
-identificador del servidor y leer siempre el enlace tras crearlo.
+estándar, y `russh-sftp` los envía en orden `linkpath`, `targetpath`. **Solución:** antes del primer
+enlace de cada transferencia se crea y se borra uno de prueba, y se mira cuál de los dos nombres quedó
+como enlace (`detect_link_order`, `sftp/links.rs`). Sirve para cualquier servidor. Los tests usan el
+`sftp-server` de OpenSSH instalado en la máquina, sin red.
 
 **Criterio:** una carpeta con un enlace, un enlace roto y un ciclo va y vuelve del servidor con los
 mismos enlaces, sin contenido duplicado.

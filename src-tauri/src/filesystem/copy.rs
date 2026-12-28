@@ -27,7 +27,7 @@ use portable::copy_tree;
 
 // Hidden prefix of a copy in progress. One left behind by a crash is not removed on startup: it
 // could belong to another window or to a running `sfb`.
-const STAGING_PREFIX: &str = ".sfb-partial-";
+pub(super) const STAGING_PREFIX: &str = ".sfb-partial-";
 
 // How often a destination name may be taken by someone else between choosing it and renaming.
 const MAX_NAME_ATTEMPTS: usize = 16;
@@ -36,7 +36,7 @@ const MAX_NAME_ATTEMPTS: usize = 16;
 #[cfg(unix)]
 const OWNER_ONLY: u32 = 0o700;
 
-const SPECIAL_FILE_ERROR: &str = "sockets, pipes and devices can't be copied";
+pub(super) const SPECIAL_FILE_ERROR: &str = "sockets, pipes and devices can't be copied";
 
 // What stopped a copy, and on which item.
 #[derive(Debug)]
@@ -232,7 +232,7 @@ fn copied_len(metadata: &Metadata) -> u64 {
     }
 }
 
-fn is_special(metadata: &Metadata) -> bool {
+pub(super) fn is_special(metadata: &Metadata) -> bool {
     !(metadata.is_file() || metadata.is_dir() || metadata.is_symlink())
 }
 

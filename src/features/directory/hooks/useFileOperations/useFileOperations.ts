@@ -236,7 +236,7 @@ export const useFileOperations = ({
         if (typeof dir === "string") {
           for (const target of unresolved) {
             try {
-              restoredPaths.push(await fs.move(target, dir));
+              restoredPaths.push((await fs.move(target, dir)).dest);
             } catch (err) {
               failures.push(toFailure(target, err));
             }
@@ -265,11 +265,8 @@ export const useFileOperations = ({
   // was really transferred. Resolves to the items left when the user cancelled, otherwise null.
   const transferItems = useCallback(
     async (sources: string[], destDir: string, isCopy: boolean) => {
-      const { transfers, failures, cancelled } = await runTransfers(
-        sources,
-        destDir,
-        isCopy,
-      );
+      const { transfers, outsideLinks, failures, cancelled } =
+        await runTransfers(sources, destDir, isCopy);
       const done = transfers.map((transfer) => transfer.from);
       const label = entryLabel(done);
 
@@ -284,6 +281,8 @@ export const useFileOperations = ({
             ? copyHistoryEntry(fs, transfers, destDir, label)
             : moveHistoryEntry(fs, transfers, label),
         );
+      if (outsideLinks)
+        notify(t.directory.outsideLinks(outsideLinks), TOAST_TYPE.INFO);
 
       if (cancelled) {
         const message = isCopy

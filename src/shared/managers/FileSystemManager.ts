@@ -178,13 +178,13 @@ export class FileSystemManager {
     return api.writeTextFile(path, content);
   }
 
-  // Resolve to the final destination path (differs from destDir/basename on conflict-rename).
+  // Resolve to where the item ended up (see TransferOutcome).
   copy(
     source: string,
     destDir: string,
     onProgress?: (progress: api.CopyProgress) => void,
     transferId?: string,
-  ): Promise<string> {
+  ): Promise<api.TransferOutcome> {
     return api.copyEntry(source, destDir, onProgress, transferId);
   }
 
@@ -193,7 +193,7 @@ export class FileSystemManager {
     destDir: string,
     onProgress?: (progress: api.CopyProgress) => void,
     transferId?: string,
-  ): Promise<string> {
+  ): Promise<api.TransferOutcome> {
     return api.moveEntry(source, destDir, onProgress, transferId);
   }
 

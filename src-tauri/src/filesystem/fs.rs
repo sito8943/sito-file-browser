@@ -16,7 +16,7 @@ use tauri::{AppHandle, Manager, State};
 
 use super::copy::{copy_item, remove_item};
 use super::size_limits;
-use super::transfers::{CancelFlag, Transfers};
+use super::transfers::{CancelFlag, TransferOutcome, Transfers};
 use crate::ignore::IgnoreList;
 use crate::index::SizeIndex;
 
@@ -1298,7 +1298,7 @@ pub async fn copy_entry(
     transfer_id: Option<String>,
     on_progress: Channel<ProgressPayload>,
     transfers: State<'_, Transfers>,
-) -> Result<String, String> {
+) -> Result<TransferOutcome, String> {
     // Any remote endpoint → SFTP transfer, reporting byte progress through the same channel.
     if super::sftp::involves_remote(&source, &dest_dir) {
         let report = move |processed: u64, total: u64| {
@@ -1315,6 +1315,7 @@ pub async fn copy_entry(
     })
     .await
     .map_err(|e| e.to_string())?
+    .map(TransferOutcome::from)
 }
 
 // Copy a file or directory into `dest_dir` (recursively for dirs), avoiding name collisions, and
@@ -1346,7 +1347,7 @@ pub async fn move_entry(
     transfer_id: Option<String>,
     on_progress: Channel<ProgressPayload>,
     transfers: State<'_, Transfers>,
-) -> Result<String, String> {
+) -> Result<TransferOutcome, String> {
     // Any remote endpoint → SFTP transfer (same-host move is a server-side rename; see sftp.rs).
     if super::sftp::involves_remote(&source, &dest_dir) {
         let report = move |processed: u64, total: u64| {
@@ -1363,6 +1364,7 @@ pub async fn move_entry(
     })
     .await
     .map_err(|e| e.to_string())?
+    .map(TransferOutcome::from)
 }
 
 // Move a file or directory into `dest_dir` (fast rename when possible, copy+delete across volumes),
