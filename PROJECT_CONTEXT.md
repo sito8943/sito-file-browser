@@ -326,6 +326,9 @@ Use explicit `cfg`/platform branches and return errors instead of panicking.
 - `src-tauri/src/filesystem/sftp.rs`: SSH/SFTP connections, remote operations, keychain, cache.
   Transfers are staged, cancellable and keep links (`sftp/links.rs`); `sftp/tree_tests.rs` runs them
   against the machine's own OpenSSH `sftp-server`.
+- `src-tauri/src/filesystem/conflict.rs`: what a copy or move does when the name is taken (keep both,
+  replace, fail). Replacing uses the Trash (`trash.rs`); on a server it deletes (`sftp/conflict.rs`).
+  The UI asks first through `ConflictProvider` in `src/features/directory`.
 - `src-tauri/src/filesystem/smb.rs`: SMB diagnostics and native mounts.
 - `src-tauri/src/filesystem/tags.rs`: Finder tags.
 - `src-tauri/src/filesystem/volumes.rs`: mounted volumes and host information.

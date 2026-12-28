@@ -518,22 +518,26 @@ export type CopyProgress = { processed: number; total: number };
 // What a finished copy/move resolves to. `dest` differs from destDir/basename when a name collision
 // triggered a rename (e.g. "file (1).txt"). `outsideLinks` counts the copied links whose target was
 // not copied with them (only for transfers with a server). `replacedInTrash` is where the replaced
-// item is in the Trash, or null when nothing was replaced or the platform doesn't tell.
+// item is in the Trash, or null when nothing was replaced or the platform doesn't tell. `leftover` is
+// what remains on a server of a replaced item that couldn't be deleted completely.
 export type TransferOutcome = {
   dest: string;
   outsideLinks: number;
   replacedInTrash: string | null;
+  leftover: string | null;
 };
 
-// What a copy/move does when the name is taken. The replaced item goes to the Trash. With a server
-// only "keepBoth" works for now.
+// What a copy/move does when the name is taken. The replaced item goes to the Trash, except on
+// a server, where it is deleted for good.
 export type OnConflict = "keepBoth" | "replace" | "fail";
 
 // A name already taken in the destination. `canReplace` is false when replacing would lose the source.
+// `permanent` is true on a server, where the replaced item can't be recovered.
 export type NameConflict = {
   source: DirEntry;
   existing: DirEntry;
   canReplace: boolean;
+  permanent: boolean;
 };
 
 // The names that a copy/move of `sources` into `destDir` would find taken, to ask before starting.

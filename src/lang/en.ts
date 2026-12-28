@@ -983,6 +983,10 @@ export const en = {
     replaceNote: "If you replace it, the existing item goes to the Trash.",
     replaceFolderNote:
       "If you replace it, the whole existing folder goes to the Trash. Contents are not merged.",
+    replacePermanentNote:
+      "If you replace it, the existing item is deleted from the server. This can't be undone.",
+    replaceFolderPermanentNote:
+      "If you replace it, the whole existing folder is deleted from the server. Contents are not merged. This can't be undone.",
     cannotReplace:
       "It can't be replaced, because it is or contains the item you are copying or moving.",
     applyToAll: (remaining: number) =>
@@ -1159,6 +1163,8 @@ export const en = {
     rename: (reason: string) => `Could not rename: ${reason}`,
     undo: (reason: string) => `Could not undo: ${reason}`,
     redo: (reason: string) => `Could not redo: ${reason}`,
+    replacedLeftover: (path: string) =>
+      `The new item is in place, but part of the replaced one could not be deleted: ${path}`,
     notRestored: (label: string) =>
       `Could not bring ${label} back from the Trash`,
     createFolder: (reason: string) => `Could not create folder: ${reason}`,

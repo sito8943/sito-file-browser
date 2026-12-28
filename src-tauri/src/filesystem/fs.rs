@@ -1289,9 +1289,6 @@ pub(crate) fn entry_total_bytes(path: &Path) -> u64 {
     }
 }
 
-// Transfers with a server can't replace yet (see plans/NAME_CONFLICT_PLAN.md, phase 4).
-const KEEP_BOTH_ONLY: &str = "only keeping both items is supported with a server";
-
 // Copy a file or directory into dest_dir (recursively for dirs), avoiding name collisions.
 // async + spawn_blocking so a large recursive copy runs on a blocking-thread-pool thread instead
 // of Tauri's main thread — otherwise the whole webview freezes until the copy finishes.
@@ -1309,18 +1306,18 @@ pub async fn copy_entry(
 ) -> Result<TransferOutcome, String> {
     let transfer = transfers.begin(transfer_id);
     let on_conflict = on_conflict.unwrap_or_default();
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Any remote endpoint → SFTP transfer, reporting byte progress through the same channel.
     if super::sftp::involves_remote(&source, &dest_dir) {
-        if on_conflict != OnConflict::KeepBoth {
-            return Err(KEEP_BOTH_ONLY.to_string());
-        }
         let report = move |processed: u64, total: u64| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
+        let trash = |path: &Path| trash_item(&config_dir, path);
+        let policy = ConflictPolicy::new(on_conflict, &trash);
         let cancel = &transfer.flag;
-        return super::sftp::transfer(&app, &source, &dest_dir, false, &report, cancel).await;
+        return super::sftp::transfer(&app, &source, &dest_dir, false, &policy, &report, cancel)
+            .await;
     }
-    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
@@ -1369,18 +1366,18 @@ pub async fn move_entry(
 ) -> Result<TransferOutcome, String> {
     let transfer = transfers.begin(transfer_id);
     let on_conflict = on_conflict.unwrap_or_default();
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Any remote endpoint → SFTP transfer (same-host move is a server-side rename; see sftp.rs).
     if super::sftp::involves_remote(&source, &dest_dir) {
-        if on_conflict != OnConflict::KeepBoth {
-            return Err(KEEP_BOTH_ONLY.to_string());
-        }
         let report = move |processed: u64, total: u64| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
+        let trash = |path: &Path| trash_item(&config_dir, path);
+        let policy = ConflictPolicy::new(on_conflict, &trash);
         let cancel = &transfer.flag;
-        return super::sftp::transfer(&app, &source, &dest_dir, true, &report, cancel).await;
+        return super::sftp::transfer(&app, &source, &dest_dir, true, &policy, &report, cancel)
+            .await;
     }
-    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
@@ -1696,7 +1693,7 @@ pub fn trash_entry_core(config_dir: &Path, path: &str) -> Result<Option<String>,
     Ok(in_trash.map(|path| path.to_string_lossy().into_owned()))
 }
 
-fn trash_item(config_dir: &Path, path: &Path) -> Result<Option<PathBuf>, String> {
+pub fn trash_item(config_dir: &Path, path: &Path) -> Result<Option<PathBuf>, String> {
     // stderr, not stdout: the CLI reserves stdout for its JSON envelope.
     eprintln!("[delete_entry] trashing: {}", path.display());
     let in_trash = move_to_trash(path)?;

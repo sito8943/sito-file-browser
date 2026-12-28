@@ -6,6 +6,7 @@ import DialogActions from "@/shared/components/patterns/DialogActions";
 import Button, { BUTTON_VARIANT } from "@/shared/components/elements/Button";
 import Checkbox from "@/shared/components/elements/Checkbox";
 import { useStateContext } from "@/shared/providers/StateProvider";
+import { classNames } from "@/shared/utils";
 import { KEY } from "@/shared/constants";
 import { t } from "@/lang";
 
@@ -13,7 +14,7 @@ import "@/styles/components/ConflictDialog.css";
 
 import { CONFLICT_CHOICE, CONFLICT_TITLE_ID } from "./constants";
 import type { ConflictChoice, ConflictDialogProps } from "./types";
-import { describeEntry } from "./utils";
+import { describeEntry, replaceNote } from "./utils";
 
 // Asks what to do with an item whose name is already taken: skip it, replace the existing one or
 // keep both. Enter keeps both, the choice that changes nothing; closing cancels the whole operation.
@@ -65,7 +66,7 @@ const ConflictDialog = ({
 
   if (!shown) return null;
   const { conflict, position, total } = shown;
-  const { source, existing, canReplace } = conflict;
+  const { source, existing, canReplace, permanent } = conflict;
   const title =
     total > 1 ? t.conflict.titleCounted(position, total) : t.conflict.title;
 
@@ -91,13 +92,7 @@ const ConflictDialog = ({
           <dt>{t.conflict.incoming}</dt>
           <dd title={source.path}>{describeEntry(source, dateFormat)}</dd>
         </dl>
-        <p className="conflict_note">
-          {!canReplace
-            ? t.conflict.cannotReplace
-            : existing.metadata.isDir
-              ? t.conflict.replaceFolderNote
-              : t.conflict.replaceNote}
-        </p>
+        <p className="conflict_note">{replaceNote(conflict)}</p>
         {position < total && (
           <label className="conflict_all">
             <Checkbox
@@ -112,7 +107,10 @@ const ConflictDialog = ({
             {t.conflict.skip}
           </Button>
           {canReplace && (
-            <Button onClick={chooseOnClick(CONFLICT_CHOICE.REPLACE)}>
+            <Button
+              className={classNames(permanent && "destructive")}
+              onClick={chooseOnClick(CONFLICT_CHOICE.REPLACE)}
+            >
               {t.conflict.replace}
             </Button>
           )}

@@ -20,14 +20,14 @@ const SFTP_SERVERS: &[&str] = &[
     "/usr/lib/ssh/sftp-server",
 ];
 
-struct Server {
-    sftp: SftpSession,
+pub(super) struct Server {
+    pub(super) sftp: SftpSession,
     process: Child,
 }
 
 impl Server {
     // None when this machine has no OpenSSH server installed.
-    async fn start() -> Option<Self> {
+    pub(super) async fn start() -> Option<Self> {
         let Some(program) = SFTP_SERVERS.iter().find(|path| Path::new(path).exists()) else {
             eprintln!("skipped: no sftp-server on this machine");
             return None;
@@ -52,7 +52,7 @@ impl Drop for Server {
     }
 }
 
-fn text(path: &Path) -> String {
+pub(super) fn text(path: &Path) -> String {
     path.to_str().unwrap().to_string()
 }
 
@@ -83,13 +83,23 @@ fn assert_sample(copy: &Path) {
     assert_eq!(child_count(&copy.join("inner")), 2);
 }
 
-fn progress(report: &(dyn Fn(u64, u64) + Send + Sync)) -> ProgressState<'_> {
+pub(super) fn progress(report: &(dyn Fn(u64, u64) + Send + Sync)) -> ProgressState<'_> {
     ProgressState {
         done: AtomicU64::new(0),
         total: 0,
         report,
         cancel: Box::leak(Box::default()),
         chunk: CHUNK_LARGE,
+    }
+}
+
+const KEEP_BOTH: ConflictPolicy<'_> = ConflictPolicy::KeepBoth;
+
+fn to<'a>(dir: &'a str, name: &'a str) -> Destination<'a> {
+    Destination {
+        dir,
+        name,
+        on_conflict: OnConflict::KeepBoth,
     }
 }
 
@@ -101,7 +111,7 @@ fn partials(dir: &Path) -> usize {
         .count()
 }
 
-fn silent(_done: u64, _total: u64) {}
+pub(super) fn silent(_done: u64, _total: u64) {}
 
 #[tokio::test]
 async fn openssh_expects_the_link_target_first() {
@@ -226,17 +236,20 @@ async fn finished_copies_get_a_free_name_and_leave_nothing_else() {
     let walk = Walk::new(&prog, &links);
     let sftp = &server.sftp;
 
-    let up = upload_item(sftp, source.clone(), &text(&dir), "source", walk)
+    let up = upload_item(sftp, source.clone(), to(&text(&dir), "source"), walk)
         .await
-        .unwrap();
+        .unwrap()
+        .dest;
     assert_eq!(up, text(&dir.join("source (2)")));
-    let copy = remote_copy_item(sftp, sftp, up.clone(), &text(&dir), "source", walk)
+    let copy = remote_copy_item(sftp, sftp, up.clone(), to(&text(&dir), "source"), true, walk)
         .await
-        .unwrap();
+        .unwrap()
+        .dest;
     assert_eq!(copy, text(&dir.join("source (3)")));
-    let down = download_item(sftp, copy.clone(), &text(&dir), "source", walk)
+    let down = download_item(sftp, copy.clone(), &text(&dir), "source", &KEEP_BOTH, walk)
         .await
-        .unwrap();
+        .unwrap()
+        .dest;
     assert_eq!(down, dir.join("source (4)"));
 
     for path in [up, copy, text(&down)] {
@@ -260,9 +273,9 @@ async fn a_failed_copy_leaves_nothing_and_names_the_item() {
     let walk = Walk::new(&prog, &links);
     let sftp = &server.sftp;
 
-    let up = upload_item(sftp, source.clone(), &text(&dir), "source", walk).await;
-    let down = download_item(sftp, text(&source), &text(&dir), "source", walk).await;
-    let copy = remote_copy_item(sftp, sftp, text(&source), &text(&dir), "source", walk).await;
+    let up = upload_item(sftp, source.clone(), to(&text(&dir), "source"), walk).await;
+    let down = download_item(sftp, text(&source), &text(&dir), "source", &KEEP_BOTH, walk).await;
+    let copy = remote_copy_item(sftp, sftp, text(&source), to(&text(&dir), "source"), true, walk).await;
     for error in [up.unwrap_err(), down.unwrap_err(), copy.unwrap_err()] {
         assert!(error.contains(SPECIAL_FILE_ERROR), "{error}");
     }
@@ -271,7 +284,7 @@ async fn a_failed_copy_leaves_nothing_and_names_the_item() {
     // The message must not show the temporary name.
     let missing = text(&test.0.join("missing"));
     let file = source.join("inner/a.txt");
-    let error = upload_item(sftp, file, &missing, "a.txt", walk)
+    let error = upload_item(sftp, file, to(&missing, "a.txt"), walk)
         .await
         .unwrap_err();
     assert!(error.contains("a.txt") && !error.contains(".sfb-partial"), "{error}");
@@ -307,13 +320,17 @@ async fn cancelling_halfway_leaves_nothing_and_keeps_the_source() {
         };
         let links = Links::new(false);
         let walk = Walk::new(&prog, &links);
-        let (from, to) = (text(&source), text(&dir));
+        let (from, dest) = (text(&source), text(&dir));
         let result = match kind {
-            "upload" => upload_item(sftp, source.clone(), &to, "source", walk).await,
-            "download" => download_item(sftp, from, &to, "source", walk)
+            "upload" => upload_item(sftp, source.clone(), to(&dest, "source"), walk)
                 .await
-                .map(|path| text(&path)),
-            _ => remote_copy_item(sftp, sftp, from, &to, "source", walk).await,
+                .map(|placed| placed.dest),
+            "download" => download_item(sftp, from, &dest, "source", &KEEP_BOTH, walk)
+                .await
+                .map(|placed| text(&placed.dest)),
+            _ => remote_copy_item(sftp, sftp, from, to(&dest, "source"), true, walk)
+                .await
+                .map(|placed| placed.dest),
         };
         assert_eq!(result, Err(TRANSFER_CANCELLED.to_string()), "{kind}");
         let done = seen.load(Ordering::Relaxed);
@@ -361,7 +378,7 @@ async fn a_lost_connection_names_the_leftover() {
     let prog = progress(&silent);
     let links = Links::new(false);
     let walk = Walk::new(&prog, &links);
-    let error = upload_item(&server.sftp, source.clone(), &text(&dir), "a.txt", walk)
+    let error = upload_item(&server.sftp, source.clone(), to(&text(&dir), "a.txt"), walk)
         .await
         .unwrap_err();
     assert!(error.contains("may remain on the server"), "{error}");
@@ -387,12 +404,14 @@ async fn openssh_takes_large_pieces() {
     let prog = progress(&silent);
     let links = Links::new(false);
     let walk = Walk::new(&prog, &links);
-    let up = upload_item(&server.sftp, source, &dir, "up", walk)
+    let up = upload_item(&server.sftp, source, to(&dir, "up"), walk)
         .await
-        .unwrap();
-    let down = download_item(&server.sftp, up.clone(), &dir, "down", walk)
+        .unwrap()
+        .dest;
+    let down = download_item(&server.sftp, up.clone(), &dir, "down", &KEEP_BOTH, walk)
         .await
-        .unwrap();
+        .unwrap()
+        .dest;
     assert!(fs::read(up).unwrap() == content);
     assert!(fs::read(down).unwrap() == content);
 }

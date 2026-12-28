@@ -34,6 +34,7 @@ import {
   withName,
   entryLabel,
   progressLabel,
+  isUndoable,
   moveHistoryEntry,
   copyHistoryEntry,
   trashHistoryEntry,
@@ -328,7 +329,7 @@ export const useFileOperations = ({
         return null;
       }
 
-      const { transfers, outsideLinks, failures, cancelled } =
+      const { transfers, outsideLinks, leftovers, failures, cancelled } =
         await runTransfers(items, destDir, isCopy);
       const done = transfers.map((transfer) => transfer.from);
       const label = entryLabel(done);
@@ -338,12 +339,14 @@ export const useFileOperations = ({
         failures,
         transfers.length + failures.length,
       );
-      if (transfers.length)
-        record(
-          isCopy
-            ? copyHistoryEntry(fs, transfers, label)
-            : moveHistoryEntry(fs, transfers, label),
-        );
+      const undoable = transfers.filter(isUndoable);
+      if (undoable.length) {
+        const undoLabel = entryLabel(undoable.map(({ from }) => from));
+        const historyEntry = isCopy ? copyHistoryEntry : moveHistoryEntry;
+        record(historyEntry(fs, undoable, undoLabel));
+      }
+      for (const path of leftovers)
+        notify(t.errors.replacedLeftover(path), TOAST_TYPE.ERROR);
       if (outsideLinks)
         notify(t.directory.outsideLinks(outsideLinks), TOAST_TYPE.INFO);
 

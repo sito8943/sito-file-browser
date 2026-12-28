@@ -8,6 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
 
 use super::copy::{rename_new, MAX_NAME_ATTEMPTS};
 use super::fs::{build_dir_entry, name_is_taken, unique_dest, DirEntry};
@@ -24,7 +25,7 @@ pub enum OnConflict {
 }
 
 // Moves an item to the Trash and returns its real path there, when known.
-pub type TrashItem<'a> = &'a dyn Fn(&Path) -> Result<Option<PathBuf>, String>;
+pub type TrashItem<'a> = &'a (dyn Fn(&Path) -> Result<Option<PathBuf>, String> + Send + Sync);
 
 // The same choice for the file operations. Replacing always goes with a way to trash the old item,
 // so nothing is lost for good (and tests never touch the real Trash).
@@ -43,12 +44,21 @@ impl<'a> ConflictPolicy<'a> {
             OnConflict::Fail => ConflictPolicy::Fail,
         }
     }
+
+    // For a server, where a replaced item can't go to the Trash.
+    pub(super) fn choice(&self) -> OnConflict {
+        match self {
+            ConflictPolicy::KeepBoth => OnConflict::KeepBoth,
+            ConflictPolicy::Replace(_) => OnConflict::Replace,
+            ConflictPolicy::Fail => OnConflict::Fail,
+        }
+    }
 }
 
 // Marker returned by `Fail` when the name is taken.
 pub const NAME_TAKEN: &str = "NAME_TAKEN";
 
-const REPLACE_LOSES_SOURCE: &str =
+pub(super) const REPLACE_LOSES_SOURCE: &str =
     "the existing item can't be replaced: it is, or contains, the one being copied or moved";
 
 // Where an item ended up.
@@ -155,7 +165,7 @@ fn swap(
 
 // Whether trashing `existing` leaves the source untouched. It must not be the source, contain it,
 // or be what a source link points to.
-fn can_replace(source: &Path, existing: &Path) -> bool {
+pub(super) fn can_replace(source: &Path, existing: &Path) -> bool {
     let written = std::path::absolute(source).ok();
     let real = fs::canonicalize(source).ok();
     // For a broken link, which has no real path of its own.
@@ -207,6 +217,24 @@ pub struct NameConflict {
     existing: DirEntry,
     // False when replacing would lose the source.
     can_replace: bool,
+    // The existing item is on a server, which has no Trash: replacing it deletes it for good.
+    permanent: bool,
+}
+
+impl NameConflict {
+    pub(super) fn new(
+        source: DirEntry,
+        existing: DirEntry,
+        can_replace: bool,
+        permanent: bool,
+    ) -> Self {
+        NameConflict {
+            source,
+            existing,
+            can_replace,
+            permanent,
+        }
+    }
 }
 
 // The names in `sources` that are already taken in `dest_dir`. Left out, because they always keep
@@ -237,21 +265,22 @@ pub fn find_name_conflicts_core(
             can_replace: can_replace(&source, &existing),
             source: build_dir_entry(source)?,
             existing: build_dir_entry(existing)?,
+            permanent: false,
         });
     }
     Ok(conflicts)
 }
 
-// The conflicts a copy or move would find. None are reported for servers yet: those transfers
-// always keep both.
+// The conflicts a copy or move would find.
 #[tauri::command]
 pub async fn find_name_conflicts(
+    app: AppHandle,
     sources: Vec<String>,
     dest_dir: String,
 ) -> Result<Vec<NameConflict>, String> {
     let remote = |source: &String| super::sftp::involves_remote(source, &dest_dir);
     if sources.iter().any(remote) {
-        return Ok(Vec::new());
+        return super::sftp::find_name_conflicts(&app, &sources, &dest_dir).await;
     }
     tauri::async_runtime::spawn_blocking(move || find_name_conflicts_core(&sources, &dest_dir))
         .await

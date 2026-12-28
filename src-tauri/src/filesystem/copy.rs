@@ -148,6 +148,13 @@ impl Staging {
         Err(ErrorKind::AlreadyExists.into())
     }
 
+    // Like `place_as`, but to exactly `dest`. Can be called again with another path.
+    pub(super) fn place_at(&mut self, dest: &Path) -> io::Result<()> {
+        rename_new(&self.path, dest)?;
+        self.placed = true;
+        Ok(())
+    }
+
     // Rename to exactly `dest`, never over an existing item. Can be called again with another path.
     fn rename_to(&mut self, source: &Path, dest: &Path) -> io::Result<()> {
         let mut renamed = rename_new(&self.path, dest);

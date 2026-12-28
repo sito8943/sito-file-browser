@@ -53,3 +53,16 @@
   padding-top: var(--space-3);
   border-top: var(--border-width-default) solid var(--color-border-soft);
 }
+
+/* Replacing on a server can't be undone. Same solid red as the confirmation dialog. */
+.conflict_modal .Button.destructive {
+  background-color: var(--color-danger-solid);
+  border-color: var(--color-danger-solid);
+  color: var(--color-text-on-solid);
+}
+
+.conflict_modal .Button.destructive:hover {
+  background-color: var(--color-danger-solid-hover);
+  border-color: var(--color-danger-solid-hover);
+  color: var(--color-text-on-solid);
+}

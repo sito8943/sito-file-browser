@@ -23,7 +23,9 @@ pub struct TransferOutcome {
     // Copied links that point to something not copied with them. Only counted for servers.
     pub(crate) outside_links: u64,
     // Real path in the Trash of the item this one replaced, when there was one and it is known.
-    pub(crate) replaced_in_trash: Option<String>,
+    pub replaced_in_trash: Option<String>,
+    // What is left on a server of the item this one replaced, when it couldn't be deleted completely.
+    pub(crate) leftover: Option<String>,
 }
 
 impl From<String> for TransferOutcome {
@@ -32,6 +34,7 @@ impl From<String> for TransferOutcome {
             dest,
             outside_links: 0,
             replaced_in_trash: None,
+            leftover: None,
         }
     }
 }
@@ -43,6 +46,7 @@ impl From<Placed> for TransferOutcome {
             dest: text(placed.dest),
             outside_links: 0,
             replaced_in_trash: placed.replaced_in_trash.map(text),
+            leftover: None,
         }
     }
 }

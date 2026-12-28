@@ -39,6 +39,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
       const operation = isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE;
       const transfers: Transfer[] = [];
       const failures: OperationFailure[] = [];
+      const leftovers: string[] = [];
       let outsideLinks = 0;
       let cancelled = false;
 
@@ -61,6 +62,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
               : await fs.move(source, destDir, onProgress, id, onConflict);
             transfers.push(toTransfer(source, outcome, onConflict));
             outsideLinks += outcome.outsideLinks;
+            if (outcome.leftover) leftovers.push(outcome.leftover);
           } catch (err) {
             if (isTransferCancelled(err)) {
               cancelled = true;
@@ -75,7 +77,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
         // Another batch may have started meanwhile; its button stays.
         setBatch((current) => (current?.id === id ? null : current));
       }
-      return { transfers, outsideLinks, failures, cancelled };
+      return { transfers, outsideLinks, leftovers, failures, cancelled };
     },
     [fs, setProgress],
   );

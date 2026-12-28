@@ -8,6 +8,7 @@
 //! `<connId>` refers to a saved connection (host/user/auth) rather than embedding `user@host:port`
 //! in every path, so paths stay stable across edits.
 
+mod conflict;
 mod links;
 #[cfg(all(test, unix))]
 mod tree_tests;
@@ -33,11 +34,12 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
-use super::copy::{
-    is_special, remove_item, staging_name, Staging, MAX_NAME_ATTEMPTS, SPECIAL_FILE_ERROR,
-};
+use super::conflict::{place, ConflictPolicy, OnConflict, Placed, NAME_TAKEN};
+use super::copy::{is_special, remove_item, staging_name, Staging, SPECIAL_FILE_ERROR};
 use super::fs::{remote_dir_entry, untitled_text_file_name, DirEntry};
 use super::transfers::{CancelFlag, TransferOutcome, TRANSFER_CANCELLED};
+pub use conflict::find_name_conflicts;
+use conflict::{ensure_source_survives, place_remote, Destination, PlacedRemote, Source};
 use links::{create_local_link, read_local_link, safe_child_name, Links};
 
 // Path scheme that marks a remote path. Mirrors SFTP_SCHEME on the frontend (constants.ts).
@@ -1376,73 +1378,94 @@ fn remote_copy<'a>(
 // copy is complete, so a failure or a cancel never leaves half an item under the real name. Once it
 // has its final name it is too late to cancel and the copy counts as done.
 
-// Upload `local` into the remote folder `dir` under a free name; returns the final path.
+// Upload `local` to `to`.
 async fn upload_item(
     sftp: &SftpSession,
     local: PathBuf,
-    dir: &str,
-    name: &str,
+    to: Destination<'_>,
     walk: Walk<'_>,
-) -> Result<String, String> {
-    let partial = remote_child(dir, &staging_name());
-    let copied = upload(sftp, local, partial.clone(), walk).await;
-    finish_remote(sftp, copied, &partial, dir, name, walk.prog.cancel).await
+) -> Result<PlacedRemote, String> {
+    let partial = remote_child(to.dir, &staging_name());
+    let copied = upload(sftp, local.clone(), partial.clone(), walk).await;
+    let source = Some(Source::Local(&local));
+    finish_remote(sftp, copied, source, &partial, to, walk.prog.cancel).await
 }
 
-// Copy `from` on `src` into the folder `dir` on `dst` under a free name; returns the final path.
+// Copy `from` on `src` to `to` on `dst`. `same_host` when both are the same connection.
 async fn remote_copy_item(
     src: &SftpSession,
     dst: &SftpSession,
     from: String,
-    dir: &str,
-    name: &str,
+    to: Destination<'_>,
+    same_host: bool,
     walk: Walk<'_>,
-) -> Result<String, String> {
-    let partial = remote_child(dir, &staging_name());
-    let copied = remote_copy(src, dst, from, partial.clone(), walk).await;
-    finish_remote(dst, copied, &partial, dir, name, walk.prog.cancel).await
+) -> Result<PlacedRemote, String> {
+    let partial = remote_child(to.dir, &staging_name());
+    let copied = remote_copy(src, dst, from.clone(), partial.clone(), walk).await;
+    // On the same connection it was checked before copying.
+    let source = (!same_host).then_some(Source::Remote(src, &from));
+    finish_remote(dst, copied, source, &partial, to, walk.prog.cancel).await
 }
 
-// Download `remote` into the local folder `dir` under a free name; returns the final path. The
-// temporary copy removes itself on any failure (see Staging).
+// Download `remote` into the local folder `dir`; `policy` decides what happens if `name` is taken.
+// The temporary copy removes itself on any failure (see Staging).
 async fn download_item(
     sftp: &SftpSession,
     remote: String,
     dir: &str,
     name: &str,
+    policy: &ConflictPolicy<'_>,
     walk: Walk<'_>,
-) -> Result<PathBuf, String> {
+) -> Result<Placed, String> {
+    if policy.choice() == OnConflict::Fail && super::fs::name_is_taken(&Path::new(dir).join(name)) {
+        return Err(NAME_TAKEN.to_string());
+    }
     let mut staging = Staging::new(Path::new(dir));
     let partial = staging.path.to_string_lossy().into_owned();
     // The user knows the item by its own name, not by the temporary one.
-    download_tree(sftp, remote, staging.path.clone(), walk)
+    download_tree(sftp, remote.clone(), staging.path.clone(), walk)
         .await
         .map_err(|e| e.replace(&partial, name))?;
+    if policy.choice() == OnConflict::Replace {
+        ensure_source_survives(Source::Remote(sftp, &remote), &partial, dir, name).await?;
+    }
     ensure_not_cancelled(walk.prog.cancel)?;
-    staging
-        .place_as(|| unique_local(dir, name))
-        .map_err(|e| format!("{name}: {e}"))
+    let placed = match policy {
+        ConflictPolicy::KeepBoth => staging.place_as(|| unique_local(dir, name)).map(Placed::from),
+        _ => place(policy, Path::new(dir), name.as_ref(), &mut |dest| {
+            staging.place_at(dest)
+        }),
+    };
+    placed.map_err(|e| match e.to_string() {
+        marker if marker == NAME_TAKEN => marker,
+        error => format!("{name}: {error}"),
+    })
 }
 
 fn remote_child(dir: &str, name: &str) -> String {
     format!("{}/{name}", dir.trim_end_matches('/'))
 }
 
-// Give a complete remote copy its final name, or remove what a failed one left.
+// Give a complete remote copy its final name, or remove what a failed one left. `source` is given
+// when it is still to be checked that replacing doesn't destroy it.
 async fn finish_remote(
     sftp: &SftpSession,
     copied: Result<(), String>,
+    source: Option<Source<'_>>,
     partial: &str,
-    dir: &str,
-    name: &str,
+    to: Destination<'_>,
     cancel: &CancelFlag,
-) -> Result<String, String> {
-    let placed = match copied.and_then(|()| ensure_not_cancelled(cancel)) {
-        Ok(()) => place_remote(sftp, partial, dir, name).await,
-        Err(error) => Err(error),
+) -> Result<PlacedRemote, String> {
+    let placed = async {
+        copied?;
+        if let (OnConflict::Replace, Some(source)) = (to.on_conflict, source) {
+            ensure_source_survives(source, partial, to.dir, to.name).await?;
+        }
+        ensure_not_cancelled(cancel)?;
+        place_remote(sftp, partial, to).await
     };
-    let error = match placed {
-        Ok(dest) => return Ok(dest),
+    let error = match placed.await {
+        Ok(placed) => return Ok(placed),
         Err(error) => error,
     };
     if let Err(cleanup) = discard_remote(sftp, partial).await {
@@ -1450,32 +1473,13 @@ async fn finish_remote(
         let reason = if error == TRANSFER_CANCELLED {
             "cancelled".to_string()
         } else {
-            error.replace(partial, name)
+            error.replace(partial, to.name)
         };
         return Err(format!(
             "{reason}. An incomplete copy may remain on the server: {partial}"
         ));
     }
-    Err(error.replace(partial, name))
-}
-
-// Rename a complete copy to a free name for `name`. SFTP refuses to rename over an existing item.
-async fn place_remote(
-    sftp: &SftpSession,
-    partial: &str,
-    dir: &str,
-    name: &str,
-) -> Result<String, String> {
-    for _ in 0..MAX_NAME_ATTEMPTS {
-        let dest = unique_remote(sftp, dir, name).await?;
-        match sftp.rename(partial, dest.as_str()).await {
-            Ok(()) => return Ok(dest),
-            // Someone took the name meanwhile: pick another one.
-            Err(_) if sftp.symlink_metadata(dest.as_str()).await.is_ok() => {}
-            Err(e) => return Err(format!("could not rename the finished copy: {e}")),
-        }
-    }
-    Err(format!("could not find a free name for {name}"))
+    Err(error.replace(partial, to.name))
 }
 
 // Remove our own temporary copy, if it was created at all.
@@ -1571,14 +1575,29 @@ pub async fn transfer(
     source: &str,
     dest_dir: &str,
     is_move: bool,
+    policy: &ConflictPolicy<'_>,
     report: &(dyn Fn(u64, u64) + Send + Sync),
     cancel: &CancelFlag,
 ) -> Result<TransferOutcome, String> {
     let name = base_name(source);
+    let to_server = |dir| Destination {
+        dir,
+        name: &name,
+        on_conflict: policy.choice(),
+    };
+    // The outcome of placing an item on the server `conn`.
+    let on_server = |conn: &str, placed: PlacedRemote, outside_links: u64| TransferOutcome {
+        dest: remote_url(conn, &placed.dest),
+        outside_links,
+        replaced_in_trash: None,
+        leftover: placed.leftover.map(|path| remote_url(conn, &path)),
+    };
     match (resolve(source), resolve(dest_dir)) {
         // Local → remote: upload.
         (Target::Local(local), Target::Remote { conn, path }) => {
             let session = or_cancelled(cancel, session_for(app, &conn)).await?;
+            let to = to_server(&path);
+            or_cancelled(cancel, conflict::check(&session.sftp, None, to)).await?;
             eprintln!("[sftp] upload {local} → '{conn}':{path}");
             let source_path = PathBuf::from(&local);
             // Off the async threads: a big folder takes a while to measure.
@@ -1593,17 +1612,12 @@ pub async fn transfer(
             };
             let links = Links::new(false);
             let walk = Walk::new(&prog, &links);
-            let dest =
-                upload_item(&session.sftp, PathBuf::from(&local), &path, &name, walk).await?;
+            let placed = upload_item(&session.sftp, PathBuf::from(&local), to, walk).await?;
             report(total, total);
             if is_move {
                 remove_item(Path::new(&local)).map_err(|e| e.to_string())?;
             }
-            Ok(TransferOutcome {
-                dest: remote_url(&conn, &dest),
-                outside_links: links.outside(),
-                replaced_in_trash: None,
-            })
+            Ok(on_server(&conn, placed, links.outside()))
         }
         // Remote → local: download.
         (Target::Remote { conn, path }, Target::Local(local_dir)) => {
@@ -1621,15 +1635,16 @@ pub async fn transfer(
             };
             let links = Links::new(false);
             let walk = Walk::new(&prog, &links);
-            let dest = download_item(&session.sftp, path.clone(), &local_dir, name, walk).await?;
+            let sftp = &session.sftp;
+            let placed =
+                download_item(sftp, path.clone(), &local_dir, name, policy, walk).await?;
             report(total, total);
             if is_move {
                 remove(app, &conn, &path).await?;
             }
             Ok(TransferOutcome {
-                dest: dest.to_string_lossy().into_owned(),
                 outside_links: links.outside(),
-                replaced_in_trash: None,
+                ..placed.into()
             })
         }
         // Remote → remote: server-side rename when moving within one host, else byte round-trip.
@@ -1645,16 +1660,15 @@ pub async fn transfer(
             }
             let src = or_cancelled(cancel, session_for(app, &sc)).await?;
             let dst = or_cancelled(cancel, session_for(app, &dc)).await?;
+            let to = to_server(&dp);
+            let same_host_source = (sc == dc).then_some(sp.as_str());
+            or_cancelled(cancel, conflict::check(&dst.sftp, same_host_source, to)).await?;
             if is_move && sc == dc {
                 ensure_not_cancelled(cancel)?;
-                let dest = unique_remote(&dst.sftp, &dp, &name).await?;
-                eprintln!("[sftp] move '{sc}':{sp} → {dest}");
-                src.sftp
-                    .rename(sp.clone(), dest.clone())
-                    .await
-                    .map_err(|e| format!("move failed: {e}"))?;
+                eprintln!("[sftp] move '{sc}':{sp} → {dp}");
+                let placed = place_remote(&dst.sftp, &sp, to).await?;
                 report(1, 1); // instant server-side rename — no bytes moved
-                return Ok(remote_url(&dc, &dest).into());
+                return Ok(on_server(&dc, placed, 0));
             }
             eprintln!("[sftp] copy '{sc}':{sp} → '{dc}':{dp}");
             let size = remote_tree_size(&src.sftp, &sp);
@@ -1668,17 +1682,14 @@ pub async fn transfer(
             };
             let links = Links::new(sc == dc);
             let walk = Walk::new(&prog, &links);
-            let dest =
-                remote_copy_item(&src.sftp, &dst.sftp, sp.clone(), &dp, &name, walk).await?;
+            let (from, same_host) = (sp.clone(), sc == dc);
+            let placed =
+                remote_copy_item(&src.sftp, &dst.sftp, from, to, same_host, walk).await?;
             report(total, total);
             if is_move {
                 remove(app, &sc, &sp).await?;
             }
-            Ok(TransferOutcome {
-                dest: remote_url(&dc, &dest),
-                outside_links: links.outside(),
-                replaced_in_trash: None,
-            })
+            Ok(on_server(&dc, placed, links.outside()))
         }
         (Target::Local(_), Target::Local(_)) => {
             Err("local transfer must not route through sftp".to_string())

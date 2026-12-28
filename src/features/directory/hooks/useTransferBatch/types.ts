@@ -23,6 +23,8 @@ export type TransferBatchResult = {
   transfers: Transfer[];
   // Copied links whose target was not copied with them.
   outsideLinks: number;
+  // Paths left on a server of replaced items that couldn't be deleted completely.
+  leftovers: string[];
   failures: OperationFailure[];
   // True when the user stopped the batch before its last item was done.
   cancelled: boolean;

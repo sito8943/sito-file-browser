@@ -1,4 +1,5 @@
 import { basename, dirname } from "@/shared/utils";
+import { SFTP_SCHEME } from "@/shared/constants";
 import { t } from "@/lang";
 import type { OnConflict, TransferOutcome } from "@/shared/services/api";
 import type { FileSystemManager } from "@/shared/managers/FileSystemManager";
@@ -36,6 +37,10 @@ export const toTransfer = (
       ? { inTrash: replacedInTrash }
       : undefined,
 });
+
+// Replacing an item on a server deletes it, so there is nothing to go back to.
+export const isUndoable = ({ to, replaced }: Transfer) =>
+  !replaced || !to.startsWith(SFTP_SCHEME);
 
 // Bring the item a transfer replaced back from the Trash, once its name is free again. Resolves to
 // its new path, or null when it can't be brought back (for example, the Trash was emptied).
