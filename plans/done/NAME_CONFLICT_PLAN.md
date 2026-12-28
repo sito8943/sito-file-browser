@@ -1,8 +1,8 @@
 # Name Conflict Plan (elegir qué hacer si el nombre ya existe)
 
-Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Las 4 fases están implementadas**
-(`conflict.rs`, `trash.rs`, `sftp/conflict.rs`, `ConflictDialog`). Falta probar los servidores con uno real. Se apoya en
-`SFTP_SAFE_TRANSFER_PLAN.md`, ya implementado.
+Plan creado el 28 de diciembre de 2026. **Hecho:** las 4 fases van en la 0.29.0, probadas en la app y en un
+servidor real. Sin probar en la app: rehacer un Replace y la opción `--on-conflict` de `sfb` (solo tests). Se
+apoya en `SFTP_SAFE_TRANSFER_PLAN.md`.
 
 ## Objetivo
 
