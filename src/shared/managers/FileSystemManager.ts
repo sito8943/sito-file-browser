@@ -183,16 +183,23 @@ export class FileSystemManager {
     source: string,
     destDir: string,
     onProgress?: (progress: api.CopyProgress) => void,
+    transferId?: string,
   ): Promise<string> {
-    return api.copyEntry(source, destDir, onProgress);
+    return api.copyEntry(source, destDir, onProgress, transferId);
   }
 
   move(
     source: string,
     destDir: string,
     onProgress?: (progress: api.CopyProgress) => void,
+    transferId?: string,
   ): Promise<string> {
-    return api.moveEntry(source, destDir, onProgress);
+    return api.moveEntry(source, destDir, onProgress, transferId);
+  }
+
+  // Stop the local copy or move started with this id.
+  cancelTransfer(transferId: string): Promise<void> {
+    return api.cancelTransfer(transferId);
   }
 
   rename(path: string, newName: string): Promise<void> {

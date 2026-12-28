@@ -1,12 +1,20 @@
+import { t } from "@/lang";
+import { COPY_INTO_SELF_ERROR } from "@/shared/constants";
 import { basename } from "@/shared/utils";
 
 import { BATCH_MESSAGES } from "./constants";
 import type { FailedBatch, OperationFailure } from "./types";
 
+// Backend markers get their readable text; any other error is shown as it came.
+const failureReason = (err: unknown) => {
+  const reason = String(err);
+  return reason.includes(COPY_INTO_SELF_ERROR) ? t.errors.copyIntoSelf : reason;
+};
+
 // A caught error as a failure entry.
 export const toFailure = (path: string, err: unknown): OperationFailure => ({
   path,
-  reason: String(err),
+  reason: failureReason(err),
 });
 
 // The one toast for a batch with failures: the exact error when the batch was a single item,

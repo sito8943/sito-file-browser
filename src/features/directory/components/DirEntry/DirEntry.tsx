@@ -13,8 +13,8 @@ import TagDots from "@/shared/components/elements/TagDots";
 import TextInput from "@/shared/components/elements/TextInput";
 import { SFTP_SCHEME, SVG_FORMAT } from "@/shared/constants";
 import { isMacPlatform } from "@/shared/keymap";
-import { t } from "@/lang";
 
+import { entryTypeLabel } from "../../utils";
 import { METADATA_TOOLTIP_DELAY } from "./constants";
 import { useEntryThumbnail } from "./useEntryThumbnail";
 import { useFolderThumbnails } from "./useFolderThumbnails";
@@ -243,11 +243,9 @@ const DirEntryItemComponent = ({
         </div>
         <div className="kind">
           <h3>
-            {entry.metadata.isDir
-              ? t.common.directory
-              : name && extension
-                ? extension.toUpperCase()
-                : t.common.file}
+            {entry.metadata.isFile && name && extension
+              ? extension.toUpperCase()
+              : entryTypeLabel(entry)}
           </h3>
         </div>
       </div>

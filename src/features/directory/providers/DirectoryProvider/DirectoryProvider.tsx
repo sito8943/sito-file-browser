@@ -170,6 +170,10 @@ export const DirectoryProvider = ({ children }: DirectoryProviderProps) => {
   // Shared by the directory view (Enter/double-click) and the path bar (committing a file path).
   const openFile = useCallback(
     async (entry: DirEntry) => {
+      if (entry.metadata.isBrokenLink) {
+        notify(t.errors.brokenLink(entry.name), TOAST_TYPE.ERROR);
+        return;
+      }
       const ext = extension(entry.name);
       // In-app preview keeps the real (possibly remote) path so prev/next works over the folder's
       // entries; the Preview panel downloads a remote file to the cache itself. Opening in the OS

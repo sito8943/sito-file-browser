@@ -4,6 +4,7 @@ import { t } from "@/lang";
 
 import "@/styles/components/Properties.css";
 
+import { entryTypeLabel } from "../../utils";
 import { useEntrySize } from "./useEntrySize";
 import PropertyRow from "./PropertyRow";
 import type { PropertiesContentProps } from "./types";
@@ -36,7 +37,7 @@ export const PropertiesContent = ({
           <PropertyRow label={t.properties.name} value={entry.name} />
           <PropertyRow
             label={t.properties.type}
-            value={entry.metadata.isDir ? t.common.directory : t.common.file}
+            value={entryTypeLabel(entry)}
           />
           <PropertyRow label={t.properties.path} value={entry.path} />
           <PropertyRow

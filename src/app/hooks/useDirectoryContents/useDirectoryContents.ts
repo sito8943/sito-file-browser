@@ -16,10 +16,11 @@ import {
   DIRECTORY_LOADING_SPINNER_DELAY_MS,
   DIRECTORY_STALL_DELAY_MS,
   DIRECTORY_WATCH_DEBOUNCE_MS,
+  DIRECTORY_WATCH_MAX_WAIT_MS,
   VOLUMES_MOUNT_DIR,
 } from "./constants";
-import type { UseDirectoryContentsArgs } from "./types";
-import { nextLoadError, toLoadError } from "./utils";
+import type { DirectoryRefresh, UseDirectoryContentsArgs } from "./types";
+import { debounceWithMaxWait, nextLoadError, toLoadError } from "./utils";
 
 // Owns the listing for the active folder: volumes, entries and the access-denied flag. Loads on
 // navigation, syncs the route (Volumes vs Directory), and watches the folder for external
@@ -64,14 +65,16 @@ export const useDirectoryContents = ({
   // waits on the volume load; on a folder it waits on that folder's listing. Captured once.
   const startedOnVolumes = useRef(path === "");
   // Background refreshes can outlive the folder that started them (notably a slow Recents query
-  // triggered on window focus). Keep their target and revision tied to the committed navigation so
-  // a late result cannot replace the active folder's entries or stalled state.
+  // triggered on window focus). A navigation forgets the running one, so its late result cannot
+  // replace the active folder's entries or stalled state, and the new folder doesn't wait for it.
   const activePathRef = useRef(path);
-  const refreshRevisionRef = useRef(0);
+  const runningRefreshRef = useRef<DirectoryRefresh | null>(null);
   useLayoutEffect(() => {
     activePathRef.current = path;
-    refreshRevisionRef.current += 1;
+    runningRefreshRef.current = null;
   }, [path]);
+  // The latest refreshDir, for callers that must not re-subscribe or restart when it changes.
+  const refreshDirRef = useRef<() => void>(() => {});
 
   const fetchVolumes = useCallback(
     async () => setVolumes(await fs.listVolumes()),
@@ -112,24 +115,25 @@ export const useDirectoryContents = ({
   // the folder watcher / focus refresh). A stall timer flags a read that hangs — e.g. a background
   // refresh landing on a share whose server just died — so the view can surface the "leave" overlay
   // even when the user is already sitting in the folder (not navigating).
+  // One read at a time: a request during a read repeats it once at the end. Starting a new read each
+  // time would discard the previous one, and a slow folder that keeps changing would never update.
   const refreshDir = useCallback(() => {
     if (path === "") return fetchVolumes();
-    const target = path;
-    const revision = ++refreshRevisionRef.current;
+    // Called by an operation that outlived its folder: the open one has nothing to refresh.
+    if (activePathRef.current !== path) return;
+    if (runningRefreshRef.current) {
+      runningRefreshRef.current.again = true;
+      return;
+    }
+    const refresh: DirectoryRefresh = { again: false };
+    runningRefreshRef.current = refresh;
     const stallTimer = window.setTimeout(() => {
-      if (
-        activePathRef.current === target &&
-        refreshRevisionRef.current === revision
-      )
-        setStalled(true);
+      if (runningRefreshRef.current === refresh) setStalled(true);
     }, DIRECTORY_STALL_DELAY_MS);
-    loadDirectory(target).then(({ files, denied, error }) => {
+    loadDirectory(path).then(({ files, denied, error }) => {
       window.clearTimeout(stallTimer);
-      if (
-        activePathRef.current !== target ||
-        refreshRevisionRef.current !== revision
-      )
-        return;
+      if (runningRefreshRef.current !== refresh) return;
+      runningRefreshRef.current = null;
       setStalled(false);
       if (denied) {
         setDirContent([]);
@@ -141,12 +145,10 @@ export const useDirectoryContents = ({
       setDirContent(files);
       setAccessDenied(false);
       setLoadError((previous) => nextLoadError(previous, error));
+      if (refresh.again) refreshDirRef.current();
     });
   }, [loadDirectory, fetchVolumes, path, onAccessDenied]);
 
-  // Keep a ref to the latest refreshDir so the watcher below doesn't re-subscribe on every
-  // change to it (it changes with `path`, which already re-runs the watch effect).
-  const refreshDirRef = useRef(refreshDir);
   useEffect(() => {
     refreshDirRef.current = refreshDir;
   }, [refreshDir]);
@@ -169,23 +171,20 @@ export const useDirectoryContents = ({
   }, [loadDirectory, navigate, locationPathname, onAccessDenied]);
 
   // Watch the current directory so external changes (e.g. `mv`/`rm` from a terminal, or another
-  // app) refresh the listing automatically. Debounced, and torn down when the path changes.
+  // app) refresh the listing automatically. Debounced with a maximum wait, and torn down when the
+  // path changes.
   useEffect(() => {
     if (path === "" || path === RECENTS || isTagsPath(path)) return; // Nothing real to watch.
 
     let cancelled = false;
     let stopWatching: (() => void) | undefined;
-    let timer: number | undefined;
+    const refresh = debounceWithMaxWait(
+      () => refreshDirRef.current(),
+      DIRECTORY_WATCH_DEBOUNCE_MS,
+      DIRECTORY_WATCH_MAX_WAIT_MS,
+    );
 
-    const onChange = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(
-        () => refreshDirRef.current(),
-        DIRECTORY_WATCH_DEBOUNCE_MS,
-      );
-    };
-
-    fs.watchDirectory(path, onChange)
+    fs.watchDirectory(path, refresh.trigger)
       .then((unwatch) => {
         if (cancelled) unwatch();
         else stopWatching = unwatch;
@@ -197,7 +196,7 @@ export const useDirectoryContents = ({
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      refresh.cancel();
       stopWatching?.();
     };
   }, [fs, path]);

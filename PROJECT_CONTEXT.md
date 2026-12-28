@@ -318,12 +318,17 @@ Use explicit `cfg`/platform branches and return errors instead of panicking.
 - `src-tauri/src/bin/sfb.rs`: headless JSON CLI and UI-control commands.
 - `src-tauri/src/filesystem/fs.rs`: local listing, metadata, search, thumbnails, open/copy/move/
   rename/create/delete/restore operations.
+- `src-tauri/src/filesystem/copy.rs`: local copy engine behind copy/move (staged copy, links kept;
+  `copy/macos.rs` uses copyfile(3), `copy/portable.rs` covers the other platforms).
+- `src-tauri/src/filesystem/transfers.rs`: cancel flags of running copies/moves (`cancel_transfer`); the
+  UI side is `useTransferBatch`, shared by paste and drag-and-drop.
 - `src-tauri/src/filesystem/archive.rs`: archive compression/extraction.
 - `src-tauri/src/filesystem/sftp.rs`: SSH/SFTP connections, remote operations, keychain, cache.
 - `src-tauri/src/filesystem/smb.rs`: SMB diagnostics and native mounts.
 - `src-tauri/src/filesystem/tags.rs`: Finder tags.
 - `src-tauri/src/filesystem/volumes.rs`: mounted volumes and host information.
-- `src-tauri/src/index.rs`: persistent recursive directory-size index.
+- `src-tauri/src/index.rs`: persistent recursive directory-size index. What a folder size leaves out
+  (other disks, cloud-only folders) is in `src-tauri/src/filesystem/size_limits.rs`.
 - `src-tauri/src/watcher.rs`: live recursive size-index watcher.
 - `src-tauri/src/functions`: settings, sidebar, keymap, context menu, terminal, control socket,
   storage, cleanup watch list, clipboard, system integration, and folder preferences.

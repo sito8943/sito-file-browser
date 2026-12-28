@@ -17,6 +17,7 @@ use std::process::exit;
 
 use serde_json::{json, Value};
 
+use sito_file_browser_lib::filesystem::transfers::CancelFlag;
 use sito_file_browser_lib::filesystem::{actions, archive, fs, sftp, smb, tags};
 use sito_file_browser_lib::functions::sidebar;
 
@@ -164,7 +165,13 @@ const COMMANDS: &[Command] = &[
         ],
         run: |a| {
             let mut noop = |_p, _t| {};
-            let dest = fs::copy_entry_core(a.require("source")?, a.require("dest-dir")?, &mut noop)?;
+            let never = CancelFlag::default();
+            let dest = fs::copy_entry_core(
+                a.require("source")?,
+                a.require("dest-dir")?,
+                &mut noop,
+                &never,
+            )?;
             Ok(json!({ "dest": dest }))
         },
     },
@@ -249,7 +256,13 @@ const COMMANDS: &[Command] = &[
         ],
         run: |a| {
             let mut noop = |_p, _t| {};
-            let dest = fs::move_entry_core(a.require("source")?, a.require("dest-dir")?, &mut noop)?;
+            let never = CancelFlag::default();
+            let dest = fs::move_entry_core(
+                a.require("source")?,
+                a.require("dest-dir")?,
+                &mut noop,
+                &never,
+            )?;
             Ok(json!({ "dest": dest }))
         },
     },

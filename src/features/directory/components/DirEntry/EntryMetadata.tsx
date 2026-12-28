@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { formatBytes } from "@/shared/utils";
 import { t } from "@/lang";
 
+import { entryTypeLabel } from "../../utils";
 import type { EntryMetadataProps } from "./types";
 
 // One key/value pair in the metadata card.
@@ -19,10 +20,7 @@ const EntryMetadata = ({ entry, extension }: EntryMetadataProps) => (
     <span className="entry_metadata_title">{t.details.title}</span>
     <div className="entry_metadata_rows">
       <MetadataRow label={t.details.name} value={entry.name} />
-      <MetadataRow
-        label={t.details.type}
-        value={entry.metadata.isDir ? t.common.directory : t.common.file}
-      />
+      <MetadataRow label={t.details.type} value={entryTypeLabel(entry)} />
       <MetadataRow label={t.details.path} value={entry.path} />
       {entry.metadata.isFile && (
         <>

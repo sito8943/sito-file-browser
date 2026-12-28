@@ -138,6 +138,8 @@ export const USAGE_EVENT = {
     CUSTOM_ACTION_RUN: "custom_action.run",
     // The failure-details dialog of a batch copy/move/delete/restore (toast or status bar).
     FAILURE_DETAILS: "files.failure_details",
+    // The status-bar button that stops a copy or move.
+    TRANSFER_CANCEL: "files.transfer_cancel",
   },
   CONNECTIONS: {
     SFTP_CONNECT: "sftp.connect",

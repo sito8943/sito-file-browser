@@ -19,6 +19,7 @@ export const en = {
     next: "Next",
     directory: "Directory",
     file: "File",
+    brokenLink: "Broken link",
     unknown: "?",
     play: "Play",
     pause: "Pause",
@@ -1019,6 +1020,16 @@ export const en = {
       `Moving ${n} of ${total} to Trash…`,
     deletingPermanentlyCount: (n: number, total: number) =>
       `Deleting ${n} of ${total}…`,
+    // Status-bar button that stops a copy or move, and the toast once it has stopped.
+    cancellingTransfer: "Cancelling…",
+    copyCancelled: (done: number, total: number) =>
+      total > 1
+        ? `Copy cancelled. ${done} of ${total} items were copied`
+        : "Copy cancelled",
+    moveCancelled: (done: number, total: number) =>
+      total > 1
+        ? `Move cancelled. ${done} of ${total} items were moved`
+        : "Move cancelled",
     // One toast for a batch where some items failed.
     batchPartial: {
       copy: (done: number, total: number, failed: number) =>
@@ -1092,6 +1103,8 @@ export const en = {
   },
   errors: {
     open: (reason: string) => `Could not open file: ${reason}`,
+    brokenLink: (name: string) =>
+      `"${name}" is a link and the item it points to can't be found`,
     openInTerminal: (reason: string) => `Could not open terminal: ${reason}`,
     customAction: (reason: string) => `Could not run custom action: ${reason}`,
     delete: (name: string, reason: string) =>
@@ -1100,6 +1113,8 @@ export const en = {
       `Could not restore ${name}: ${reason}`,
     paste: (name: string, reason: string) =>
       `Could not paste ${name}: ${reason}`,
+    copyIntoSelf: "a folder can't be placed inside itself",
+    cancelTransfer: (reason: string) => `Could not cancel: ${reason}`,
     rename: (reason: string) => `Could not rename: ${reason}`,
     undo: (reason: string) => `Could not undo: ${reason}`,
     redo: (reason: string) => `Could not redo: ${reason}`,

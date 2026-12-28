@@ -919,9 +919,10 @@ pub async fn rename(app: &AppHandle, conn: &str, path: &str, new_name: &str) -> 
 // gather the tree, delete files, then remove directories deepest-first.
 pub async fn remove(app: &AppHandle, conn: &str, path: &str) -> Result<(), String> {
     let session = session_for(app, conn).await?;
+    // Don't follow a link: deleting a link to a folder must remove the link, not empty the folder.
     let meta = session
         .sftp
-        .metadata(path)
+        .symlink_metadata(path)
         .await
         .map_err(|e| format!("stat failed: {e}"))?;
 
@@ -1014,7 +1015,7 @@ fn unique_local(dir: &str, name: &str) -> PathBuf {
     let (stem, ext) = split_name(name);
     let mut candidate = base.join(name);
     let mut i = 1;
-    while candidate.exists() {
+    while super::fs::name_is_taken(&candidate) {
         i += 1;
         candidate = base.join(format!("{stem} ({i}){ext}"));
     }
@@ -1291,6 +1292,34 @@ fn remove_local(path: &str) -> Result<(), String> {
     }
 }
 
+// The folder names of a remote path, with ".", ".." and repeated slashes resolved. Compared as a
+// list, so "/a/foo" is not taken for a parent of "/a/foobar".
+fn remote_parts(path: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            name => parts.push(name),
+        }
+    }
+    parts
+}
+
+// Whether `dest_dir` is `source` or lies inside it, on the same host.
+fn is_inside_remote(source: &str, dest_dir: &str) -> bool {
+    remote_parts(dest_dir).starts_with(&remote_parts(source))
+}
+
+// Whether `source` already lies directly in `dest_dir`, on the same host.
+fn is_in_remote_dir(source: &str, dest_dir: &str) -> bool {
+    remote_parts(source)
+        .split_last()
+        .is_some_and(|(_, parent)| parent == remote_parts(dest_dir))
+}
+
 // Copy (or move, when `is_move`) `source` into `dest_dir` across the local/remote boundary. Returns
 // the final destination path (a local path or a `sftp://` URL). At least one endpoint is remote —
 // pure local↔local is handled by the local core in fs.rs.
@@ -1341,6 +1370,15 @@ pub async fn transfer(
         }
         // Remote → remote: server-side rename when moving within one host, else byte round-trip.
         (Target::Remote { conn: sc, path: sp }, Target::Remote { conn: dc, path: dp }) => {
+            // Same rules as the local core (fs.rs): never a folder inside itself, and moving an
+            // item to the folder it is already in changes nothing.
+            if sc == dc && is_inside_remote(&sp, &dp) {
+                return Err(super::fs::COPY_INTO_SELF.to_string());
+            }
+            if is_move && sc == dc && is_in_remote_dir(&sp, &dp) {
+                report(1, 1);
+                return Ok(source.to_string());
+            }
             let src = session_for(app, &sc).await?;
             let dst = session_for(app, &dc).await?;
             let dest = unique_remote(&dst, &dp, &name).await?;
@@ -1430,4 +1468,26 @@ pub fn sftp_remove_connection(app: AppHandle, id: String) -> Result<(), String> 
     keychain::delete(&id, FIELD_PASSWORD);
     keychain::delete(&id, FIELD_KEY_PASSPHRASE);
     remove_connection_from(&dir, &id).map(|_removed| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_folder_inside_itself_is_detected() {
+        assert!(is_inside_remote("/a/foo", "/a/foo"));
+        assert!(is_inside_remote("/a/foo/", "/a//foo/./inner"));
+        assert!(is_inside_remote("/a/foo", "/a/bar/../foo/inner"));
+        assert!(!is_inside_remote("/a/foo", "/a/foobar"));
+        assert!(!is_inside_remote("/a/foo", "/a"));
+    }
+
+    #[test]
+    fn remote_parent_folder_is_detected() {
+        assert!(is_in_remote_dir("/a/foo", "/a/"));
+        assert!(is_in_remote_dir("/foo", "/"));
+        assert!(!is_in_remote_dir("/a/foo", "/"));
+        assert!(!is_in_remote_dir("/", "/"));
+    }
 }
