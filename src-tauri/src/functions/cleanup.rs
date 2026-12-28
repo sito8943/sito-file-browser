@@ -330,7 +330,7 @@ pub async fn clean_cleanup_target(app: AppHandle, path: String) -> Result<Cleanu
             // Measured before the move: once it's in the Trash the path is gone.
             let size = entry_size(&child);
             match trash_entry_core(&config_dir, &child.to_string_lossy()) {
-                Ok(()) => {
+                Ok(_) => {
                     result.freed += size;
                     result.removed += 1;
                 }

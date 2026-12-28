@@ -14,9 +14,13 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
-use super::copy::{copy_item, remove_item};
+use super::conflict::{
+    self, on_different_volumes, ConflictPolicy, OnConflict,
+};
+use super::copy::{copy_item, remove_item, rename_new};
 use super::size_limits;
-use super::transfers::{CancelFlag, Transfers};
+use super::transfers::{CancelFlag, TransferOutcome, Transfers};
+use super::trash::move_to_trash;
 use crate::ignore::IgnoreList;
 use crate::index::SizeIndex;
 
@@ -1118,7 +1122,7 @@ fn prune_cache_dir(cache_dir: &Path, max_bytes: u64) {
 
 // Marker returned when a directory cannot be read due to OS privacy/permission protection
 // (e.g. macOS TCC guards ~/.Trash). The frontend matches this to prompt for Full Disk Access.
-const ACCESS_DENIED: &str = "ACCESS_DENIED";
+pub const ACCESS_DENIED: &str = "ACCESS_DENIED";
 
 // Local core: list a directory on the local filesystem. Shared by the CLI, `typeahead_core`, and
 // the routing command below — this one only ever sees local paths.
@@ -1184,12 +1188,12 @@ pub fn open_file(path: String) -> Result<(), String> {
 
 // Marker returned when a folder would be copied or moved into itself or one of its descendants.
 // The frontend matches this to show a readable reason.
-pub(crate) const COPY_INTO_SELF: &str = "COPY_INTO_SELF";
+pub const COPY_INTO_SELF: &str = "COPY_INTO_SELF";
 
 // Whether both paths lead to the same item (links followed). Identity instead of text, so another
 // letter case or a link in the path can't hide a match.
 #[cfg(unix)]
-fn is_same_item(a: &Path, b: &Path) -> bool {
+pub(super) fn is_same_item(a: &Path, b: &Path) -> bool {
     match (fs::metadata(a), fs::metadata(b)) {
         (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
         _ => false,
@@ -1197,7 +1201,7 @@ fn is_same_item(a: &Path, b: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
-fn is_same_item(a: &Path, b: &Path) -> bool {
+pub(super) fn is_same_item(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
@@ -1296,43 +1300,55 @@ pub async fn copy_entry(
     source: String,
     dest_dir: String,
     transfer_id: Option<String>,
+    on_conflict: Option<OnConflict>,
     on_progress: Channel<ProgressPayload>,
     transfers: State<'_, Transfers>,
-) -> Result<String, String> {
+) -> Result<TransferOutcome, String> {
+    let transfer = transfers.begin(transfer_id);
+    let on_conflict = on_conflict.unwrap_or_default();
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Any remote endpoint → SFTP transfer, reporting byte progress through the same channel.
     if super::sftp::involves_remote(&source, &dest_dir) {
         let report = move |processed: u64, total: u64| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        return super::sftp::transfer(&app, &source, &dest_dir, false, &report).await;
+        let trash = |path: &Path| trash_item(&config_dir, path);
+        let policy = ConflictPolicy::new(on_conflict, &trash);
+        let cancel = &transfer.flag;
+        return super::sftp::transfer(&app, &source, &dest_dir, false, &policy, &report, cancel)
+            .await;
     }
-    let transfer = transfers.begin(transfer_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        copy_entry_core(&source, &dest_dir, &mut sink, &transfer.flag)
+        let trash = |path: &Path| trash_item(&config_dir, path);
+        let policy = ConflictPolicy::new(on_conflict, &trash);
+        copy_entry_core(&source, &dest_dir, &policy, &mut sink, &transfer.flag)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-// Copy a file or directory into `dest_dir` (recursively for dirs), avoiding name collisions, and
-// return the final destination path. `progress(processed, total)` is called as bytes are copied.
+// Copy a file or directory into `dest_dir` (recursively for dirs) and return where it ended up.
+// `policy` decides what happens when its name is taken. `progress(processed, total)` is called as bytes are copied.
 // Shared by the Tauri command and the CLI.
 pub fn copy_entry_core(
     source: &str,
     dest_dir: &str,
+    policy: &ConflictPolicy<'_>,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &CancelFlag,
-) -> Result<String, String> {
+) -> Result<TransferOutcome, String> {
     let src = &without_trailing_slash(source);
     let name = src
         .file_name()
         .ok_or_else(|| "Invalid source path".to_string())?;
-    ensure_not_inside(src, Path::new(dest_dir))?;
-    let dest = copy_item(src, Path::new(dest_dir), name, progress, cancel)?;
-    Ok(dest.to_string_lossy().into_owned())
+    let dest_dir = Path::new(dest_dir);
+    ensure_not_inside(src, dest_dir)?;
+    conflict::check(policy, src, dest_dir, name)?;
+    let placed = copy_item(src, dest_dir, name, policy, progress, cancel)?;
+    Ok(placed.into())
 }
 
 // Move a file or directory into dest_dir. Fast rename when possible, copy + delete across volumes.
@@ -1344,36 +1360,46 @@ pub async fn move_entry(
     source: String,
     dest_dir: String,
     transfer_id: Option<String>,
+    on_conflict: Option<OnConflict>,
     on_progress: Channel<ProgressPayload>,
     transfers: State<'_, Transfers>,
-) -> Result<String, String> {
+) -> Result<TransferOutcome, String> {
+    let transfer = transfers.begin(transfer_id);
+    let on_conflict = on_conflict.unwrap_or_default();
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Any remote endpoint → SFTP transfer (same-host move is a server-side rename; see sftp.rs).
     if super::sftp::involves_remote(&source, &dest_dir) {
         let report = move |processed: u64, total: u64| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        return super::sftp::transfer(&app, &source, &dest_dir, true, &report).await;
+        let trash = |path: &Path| trash_item(&config_dir, path);
+        let policy = ConflictPolicy::new(on_conflict, &trash);
+        let cancel = &transfer.flag;
+        return super::sftp::transfer(&app, &source, &dest_dir, true, &policy, &report, cancel)
+            .await;
     }
-    let transfer = transfers.begin(transfer_id);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sink = |processed, total| {
             on_progress.send(ProgressPayload { processed, total }).ok();
         };
-        move_entry_core(&source, &dest_dir, &mut sink, &transfer.flag)
+        let trash = |path: &Path| trash_item(&config_dir, path);
+        let policy = ConflictPolicy::new(on_conflict, &trash);
+        move_entry_core(&source, &dest_dir, &policy, &mut sink, &transfer.flag)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 // Move a file or directory into `dest_dir` (fast rename when possible, copy+delete across volumes),
-// avoiding collisions, and return the final destination path. Moving an item into the folder it is
-// already in changes nothing and returns `source`. Shared by the Tauri command and CLI.
+// following `policy` when the name is taken, and return where it ended up. Moving an item into the
+// folder it is already in changes nothing and returns `source`. Shared by the Tauri command and CLI.
 pub fn move_entry_core(
     source: &str,
     dest_dir: &str,
+    policy: &ConflictPolicy<'_>,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &CancelFlag,
-) -> Result<String, String> {
+) -> Result<TransferOutcome, String> {
     let src = &without_trailing_slash(source);
     let name = src
         .file_name()
@@ -1385,28 +1411,33 @@ pub fn move_entry_core(
         .is_some_and(|parent| is_same_item(parent, Path::new(dest_dir)))
     {
         progress(1, 1);
-        return Ok(source.to_string());
+        return Ok(source.to_string().into());
     }
 
-    ensure_not_inside(src, Path::new(dest_dir))?;
-    let dest = unique_dest(Path::new(dest_dir), name);
+    let dest_dir = Path::new(dest_dir);
+    ensure_not_inside(src, dest_dir)?;
+    conflict::check(policy, src, dest_dir, name)?;
 
-    // Same-volume move is an instant rename — report it as immediately complete.
-    match fs::rename(src, &dest) {
-        Ok(()) => {
-            progress(1, 1);
-            return Ok(dest.to_string_lossy().into_owned());
+    // Same-volume move is an instant rename — report it as immediately complete. Replacing across
+    // volumes skips the attempt: the existing item would go to the Trash and back for nothing.
+    let replacing = matches!(policy, ConflictPolicy::Replace(_));
+    if !(replacing && on_different_volumes(src, dest_dir)) {
+        match conflict::place(policy, dest_dir, name, &mut |dest| rename_new(src, dest)) {
+            Ok(placed) => {
+                progress(1, 1);
+                return Ok(placed.into());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
+            // Any other failure (permissions, missing folder) is final: copying and then deleting the
+            // source would not be the move the user asked for.
+            Err(error) => return Err(error.to_string()),
         }
-        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
-        // Any other failure (permissions, missing folder) is final: copying and then deleting the
-        // source would not be the move the user asked for.
-        Err(error) => return Err(error.to_string()),
     }
 
     // Cross-volume: copy with progress, then remove the source, only once the copy is complete.
-    let dest = copy_item(src, Path::new(dest_dir), name, progress, cancel)?;
+    let placed = copy_item(src, dest_dir, name, policy, progress, cancel)?;
     remove_item(src).map_err(|e| e.to_string())?;
-    Ok(dest.to_string_lossy().into_owned())
+    Ok(placed.into())
 }
 
 // Create a new folder inside `parent`, picking a unique "untitled folder" name. Returns the
@@ -1587,8 +1618,8 @@ pub fn can_write(path: String) -> bool {
 
 // Where a trashed item came from, so Restore can put it back to its original folder. macOS
 // doesn't expose Finder's "Put Back" data to us, so we record it ourselves when our app trashes
-// something. Keyed by the item's name (not its in-trash path) so recording needs no Trash access,
-// which is TCC-gated. Stored as a list (not a TOML map) to sidestep dotted-key quoting issues.
+// something. Keyed by the name the item has in the Trash, which the system changes when it is taken
+// there. Stored as a list (not a TOML map) to sidestep dotted-key quoting issues.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct TrashOrigins {
     #[serde(default)]
@@ -1622,16 +1653,16 @@ fn save_trash_origins(config_dir: &Path, origins: &TrashOrigins) {
     }
 }
 
-// Remember where `original` lived (by its name), replacing any prior record for the same name.
-fn record_trash_origin(config_dir: &Path, original: &str) {
-    let Some(name) = Path::new(original).file_name().and_then(|n| n.to_str()) else {
+// Remember where `original` lived, by its name in the Trash, replacing any prior record for that name.
+fn record_trash_origin(config_dir: &Path, original: &Path, in_trash: Option<&Path>) {
+    let Some(name) = in_trash.unwrap_or(original).file_name().and_then(|n| n.to_str()) else {
         return;
     };
     let mut origins = load_trash_origins(config_dir);
     origins.entries.retain(|entry| entry.name != name);
     origins.entries.push(TrashOrigin {
         name: name.to_string(),
-        original: original.to_string(),
+        original: original.to_string_lossy().into_owned(),
     });
     save_trash_origins(config_dir, &origins);
 }
@@ -1639,47 +1670,35 @@ fn record_trash_origin(config_dir: &Path, original: &str) {
 // Move an entry to the system Trash/Recycle Bin (reversible), recording where it came from so it
 // can be restored later.
 //
-// On macOS the `trash` crate defaults to the Finder method (osascript "tell Finder to delete"),
-// which requires Automation/Apple Events permission. In an unsigned/dev bundle that prompt can be
-// denied or fail, so files never reach ~/.Trash. Force the NsFileManager backend (trashItemAtURL):
-// no permission needed, faster, and reliably moves the item to the volume's Trash.
+// Resolves to the real path in the Trash when the platform tells it, so an undo finds the right item.
 // Local paths go to the system Trash (reversible). Remote (sftp://) paths have no trash, so they're
 // removed permanently (recursively for directories) — the frontend's delete confirmation covers it.
 #[tauri::command]
-pub async fn delete_entry(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn delete_entry(app: AppHandle, path: String) -> Result<Option<String>, String> {
     match super::sftp::resolve(&path) {
         super::sftp::Target::Local(p) => {
             let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
             trash_entry_core(&config_dir, &p)
         }
-        super::sftp::Target::Remote { conn, path } => super::sftp::remove(&app, &conn, &path).await,
+        super::sftp::Target::Remote { conn, path } => super::sftp::remove(&app, &conn, &path)
+            .await
+            .map(|()| None),
     }
 }
 
 // Move an entry to the system Trash and record its origin (under `config_dir`) for later restore.
 // Shared by the Tauri command and the CLI.
-pub fn trash_entry_core(config_dir: &Path, path: &str) -> Result<(), String> {
+pub fn trash_entry_core(config_dir: &Path, path: &str) -> Result<Option<String>, String> {
+    let in_trash = trash_item(config_dir, Path::new(path))?;
+    Ok(in_trash.map(|path| path.to_string_lossy().into_owned()))
+}
+
+pub fn trash_item(config_dir: &Path, path: &Path) -> Result<Option<PathBuf>, String> {
     // stderr, not stdout: the CLI reserves stdout for its JSON envelope.
-    eprintln!("[delete_entry] trashing: {}", path);
-
-    let result: Result<(), String> = {
-        #[cfg(target_os = "macos")]
-        {
-            use trash::macos::{DeleteMethod, TrashContextExtMacos};
-            let mut ctx = trash::TrashContext::default();
-            ctx.set_delete_method(DeleteMethod::NsFileManager);
-            ctx.delete(path).map_err(|e| e.to_string())
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            trash::delete(path).map_err(|e| e.to_string())
-        }
-    };
-
-    if result.is_ok() {
-        record_trash_origin(config_dir, path);
-    }
-    result
+    eprintln!("[delete_entry] trashing: {}", path.display());
+    let in_trash = move_to_trash(path)?;
+    record_trash_origin(config_dir, path, in_trash.as_deref());
+    Ok(in_trash)
 }
 
 // Restore a trashed item to its recorded original location (put-back). Returns the destination
@@ -2016,18 +2035,22 @@ mod tests {
         copy_entry_core(
             &src.to_string_lossy(),
             &dest_dir.to_string_lossy(),
+            &ConflictPolicy::KeepBoth,
             &mut |_, _| {},
             &CancelFlag::default(),
         )
+        .map(|outcome| outcome.dest)
     }
 
     fn move_to(src: &Path, dest_dir: &Path) -> Result<String, String> {
         move_entry_core(
             &src.to_string_lossy(),
             &dest_dir.to_string_lossy(),
+            &ConflictPolicy::KeepBoth,
             &mut |_, _| {},
             &CancelFlag::default(),
         )
+        .map(|outcome| outcome.dest)
     }
 
     #[cfg(unix)]
@@ -2120,6 +2143,68 @@ mod tests {
         let dest = move_to(&file, &root.0).unwrap();
         assert_eq!(dest, file.to_string_lossy());
         assert_eq!(child_count(&root.0), 1);
+    }
+
+    // Two items with the same name in the Trash each go back to their own folder.
+    #[test]
+    fn trashed_items_with_the_same_name_are_told_apart() {
+        let root = TestDir::new("trash_origins");
+        let (config, trash) = (root.dir("config"), root.dir("trash"));
+        for (folder, name) in [("one", "a.txt"), ("two", "a 2.txt")] {
+            let original = root.dir(folder).join("a.txt");
+            let in_trash = trash.join(name);
+            fs::write(&in_trash, folder).unwrap();
+            record_trash_origin(&config, &original, Some(&in_trash));
+        }
+        for (folder, name) in [("one", "a.txt"), ("two", "a 2.txt")] {
+            let in_trash = trash.join(name).to_string_lossy().into_owned();
+            let restored = restore_trashed_core(&config, &in_trash).unwrap().unwrap();
+            assert_eq!(Path::new(&restored), root.0.join(folder).join("a.txt"));
+            assert_eq!(fs::read_to_string(restored).unwrap(), folder);
+        }
+    }
+
+    // What undoing a Replace does: take the new item away, then bring the old one back.
+    #[test]
+    fn replaced_item_comes_back_to_its_place() {
+        let root = TestDir::new("undo_replace");
+        let (config, trash) = (root.dir("config"), root.dir("trash"));
+        let (from, to) = (root.dir("from"), root.dir("to"));
+        fs::write(from.join("a.txt"), b"new").unwrap();
+        fs::write(to.join("a.txt"), b"old").unwrap();
+        // The name was already in the Trash.
+        fs::write(trash.join("a.txt"), b"other").unwrap();
+        let trash_it = |path: &Path| {
+            let in_trash = unique_dest(&trash, path.file_name().unwrap());
+            fs::rename(path, &in_trash).map_err(|e| e.to_string())?;
+            record_trash_origin(&config, path, Some(&in_trash));
+            Ok(Some(in_trash))
+        };
+
+        // Twice: undoing, redoing and undoing again.
+        for _ in 0..2 {
+            let outcome = move_entry_core(
+                &from.join("a.txt").to_string_lossy(),
+                &to.to_string_lossy(),
+                &ConflictPolicy::Replace(&trash_it),
+                &mut |_, _| {},
+                &CancelFlag::default(),
+            )
+            .unwrap();
+            assert_eq!(fs::read(to.join("a.txt")).unwrap(), b"new");
+
+            move_to(Path::new(&outcome.dest), &from).unwrap();
+            let in_trash = outcome.replaced_in_trash.unwrap();
+            let restored = restore_trashed_core(&config, &in_trash).unwrap().unwrap();
+            assert_eq!(Path::new(&restored), to.join("a.txt"));
+            assert_eq!(fs::read(&restored).unwrap(), b"old");
+            assert_eq!(fs::read(from.join("a.txt")).unwrap(), b"new");
+        }
+        assert_eq!(fs::read(trash.join("a.txt")).unwrap(), b"other");
+        // Nothing is known about an item that was never trashed.
+        assert!(restore_trashed_core(&config, &trash.join("gone.txt").to_string_lossy())
+            .unwrap()
+            .is_none());
     }
 
     #[test]

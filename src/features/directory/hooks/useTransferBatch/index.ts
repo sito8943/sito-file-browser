@@ -1,2 +1,2 @@
 export { useTransferBatch } from "./useTransferBatch";
-export type { TransferCancel } from "./types";
+export type { TransferCancel, TransferItem } from "./types";

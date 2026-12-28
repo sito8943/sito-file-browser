@@ -23,3 +23,9 @@ export const PROGRESS_LABELS: Record<ProgressOperation, ProgressLabels> = {
     counted: (n, total) => t.directory.deletingPermanentlyCount(n, total),
   },
 };
+
+// What a copy or move does when its name is taken, as the backend knows it.
+export const ON_CONFLICT = {
+  KEEP_BOTH: "keepBoth",
+  REPLACE: "replace",
+} as const;

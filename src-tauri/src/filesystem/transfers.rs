@@ -1,14 +1,55 @@
 // Cancelling a running copy or move from the UI.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde::Serialize;
 use tauri::State;
+
+use super::conflict::Placed;
 
 // Marker returned when the user cancelled the operation. The frontend matches it so a cancel is
 // not reported as a failure.
 pub(crate) const TRANSFER_CANCELLED: &str = "TRANSFER_CANCELLED";
+
+// What a finished copy or move tells the frontend.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferOutcome {
+    // The final path, which differs from the asked one when the name was taken.
+    pub dest: String,
+    // Copied links that point to something not copied with them. Only counted for servers.
+    pub(crate) outside_links: u64,
+    // Real path in the Trash of the item this one replaced, when there was one and it is known.
+    pub replaced_in_trash: Option<String>,
+    // What is left on a server of the item this one replaced, when it couldn't be deleted completely.
+    pub(crate) leftover: Option<String>,
+}
+
+impl From<String> for TransferOutcome {
+    fn from(dest: String) -> Self {
+        TransferOutcome {
+            dest,
+            outside_links: 0,
+            replaced_in_trash: None,
+            leftover: None,
+        }
+    }
+}
+
+impl From<Placed> for TransferOutcome {
+    fn from(placed: Placed) -> Self {
+        let text = |path: PathBuf| path.to_string_lossy().into_owned();
+        TransferOutcome {
+            dest: text(placed.dest),
+            outside_links: 0,
+            replaced_in_trash: placed.replaced_in_trash.map(text),
+            leftover: None,
+        }
+    }
+}
 
 // Set once by the UI, read by the copy engine while it works.
 #[derive(Clone, Default)]
@@ -71,7 +112,7 @@ impl Drop for RunningTransfer {
     }
 }
 
-// Ask a running local copy or move to stop. It ends with TRANSFER_CANCELLED, or normally when it
+// Ask a running copy or move to stop. It ends with TRANSFER_CANCELLED, or normally when it
 // was already finishing.
 #[tauri::command]
 pub fn cancel_transfer(id: String, transfers: State<'_, Transfers>) {

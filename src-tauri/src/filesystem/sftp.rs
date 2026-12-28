@@ -8,12 +8,18 @@
 //! `<connId>` refers to a saved connection (host/user/auth) rather than embedding `user@host:port`
 //! in every path, so paths stay stable across edits.
 
+mod conflict;
+mod links;
+#[cfg(all(test, unix))]
+mod tree_tests;
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use russh::client;
 use russh::client::KeyboardInteractiveAuthResponse;
@@ -21,13 +27,20 @@ use russh::keys::agent::client::AgentClient;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::ssh_key::HashAlg;
 use russh::keys::{load_secret_key, PrivateKeyWithHashAlg};
+use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::client::SftpSession;
-use russh_sftp::protocol::OpenFlags;
+use russh_sftp::protocol::{OpenFlags, StatusCode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
+use super::conflict::{place, ConflictPolicy, OnConflict, Placed, NAME_TAKEN};
+use super::copy::{is_special, remove_item, staging_name, Staging, SPECIAL_FILE_ERROR};
 use super::fs::{remote_dir_entry, untitled_text_file_name, DirEntry};
+use super::transfers::{CancelFlag, TransferOutcome, TRANSFER_CANCELLED};
+pub use conflict::find_name_conflicts;
+use conflict::{ensure_source_survives, place_remote, Destination, PlacedRemote, Source};
+use links::{create_local_link, read_local_link, safe_child_name, Links};
 
 // Path scheme that marks a remote path. Mirrors SFTP_SCHEME on the frontend (constants.ts).
 pub const SFTP_SCHEME: &str = "sftp://";
@@ -759,10 +772,12 @@ pub async fn stat(app: &AppHandle, conn: &str, path: &str) -> Result<DirEntry, S
 // Storage settings "Clear cache" button (it wipes the whole cache dir).
 fn cache_path_for(app: &AppHandle, conn: &str, path: &str) -> Result<std::path::PathBuf, String> {
     let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-    Ok(cache
-        .join("sftp")
-        .join(conn)
-        .join(path.trim_start_matches('/')))
+    let mut local = cache.join("sftp").join(conn);
+    // The names come from the server: none may lead out of the cache.
+    for name in path.split('/').filter(|name| !name.is_empty()) {
+        local.push(safe_child_name(name)?);
+    }
+    Ok(local)
 }
 
 // Delete the SFTP cache subdir (materialized remote files + ssh .command scripts). Best-effort,
@@ -806,8 +821,12 @@ pub async fn download(app: &AppHandle, conn: &str, path: &str) -> Result<String,
         done: AtomicU64::new(0),
         total: remote_size,
         report: &noop,
+        cancel: &CancelFlag::default(),
+        chunk: CHUNK_LARGE,
     };
-    stream_from_remote(&session, path, &local, &prog).await?;
+    let mut overwrite = tokio::fs::OpenOptions::new();
+    overwrite.write(true).create(true).truncate(true);
+    stream_from_remote(&session.sftp, path, &local, &overwrite, &prog).await?;
     Ok(local.to_string_lossy().into_owned())
 }
 
@@ -919,16 +938,18 @@ pub async fn rename(app: &AppHandle, conn: &str, path: &str, new_name: &str) -> 
 // gather the tree, delete files, then remove directories deepest-first.
 pub async fn remove(app: &AppHandle, conn: &str, path: &str) -> Result<(), String> {
     let session = session_for(app, conn).await?;
+    remove_tree(&session.sftp, path).await
+}
+
+async fn remove_tree(sftp: &SftpSession, path: &str) -> Result<(), String> {
     // Don't follow a link: deleting a link to a folder must remove the link, not empty the folder.
-    let meta = session
-        .sftp
+    let meta = sftp
         .symlink_metadata(path)
         .await
         .map_err(|e| format!("stat failed: {e}"))?;
 
     if !meta.is_dir() {
-        return session
-            .sftp
+        return sftp
             .remove_file(path.to_string())
             .await
             .map_err(|e| format!("delete failed: {e}"));
@@ -938,8 +959,7 @@ pub async fn remove(app: &AppHandle, conn: &str, path: &str) -> Result<(), Strin
     let mut discovered: Vec<String> = Vec::new();
     let mut stack = vec![path.to_string()];
     while let Some(dir) = stack.pop() {
-        for entry in session
-            .sftp
+        for entry in sftp
             .read_dir(&dir)
             .await
             .map_err(|e| format!("read_dir failed: {e}"))?
@@ -948,8 +968,7 @@ pub async fn remove(app: &AppHandle, conn: &str, path: &str) -> Result<(), Strin
             if entry.file_type().is_dir() {
                 stack.push(child);
             } else {
-                session
-                    .sftp
+                sftp
                     .remove_file(child)
                     .await
                     .map_err(|e| format!("delete failed: {e}"))?;
@@ -959,8 +978,7 @@ pub async fn remove(app: &AppHandle, conn: &str, path: &str) -> Result<(), Strin
     }
     // Deepest-first: children were discovered after their parents, so reverse.
     for dir in discovered.into_iter().rev() {
-        session
-            .sftp
+        sftp
             .remove_dir(dir)
             .await
             .map_err(|e| format!("delete failed: {e}"))?;
@@ -997,12 +1015,13 @@ pub fn involves_remote(source: &str, dest_dir: &str) -> bool {
 }
 
 // A non-colliding destination path under a remote dir, appending " (n)" before the extension.
-async fn unique_remote(session: &RemoteSession, dir: &str, name: &str) -> Result<String, String> {
+// A broken link takes its name too.
+async fn unique_remote(sftp: &SftpSession, dir: &str, name: &str) -> Result<String, String> {
     let base = dir.trim_end_matches('/');
     let (stem, ext) = split_name(name);
     let mut candidate = format!("{base}/{name}");
     let mut i = 1;
-    while session.sftp.metadata(&candidate).await.is_ok() {
+    while sftp.symlink_metadata(&candidate).await.is_ok() {
         i += 1;
         candidate = format!("{base}/{stem} ({i}){ext}");
     }
@@ -1028,6 +1047,79 @@ struct ProgressState<'a> {
     done: AtomicU64,
     total: u64,
     report: &'a (dyn Fn(u64, u64) + Send + Sync),
+    cancel: &'a CancelFlag,
+    // Bytes per read and write (see CHUNK_LARGE).
+    chunk: usize,
+}
+
+// Each piece waits for the server's answer before the next one, so on a distant server the size of
+// the piece decides the speed. The large one is the most OpenSSH takes in one message.
+const CHUNK_LARGE: usize = 255 * 1024;
+// For writing to other servers, which may refuse larger messages. Reading is always safe: a server
+// answers with less when it can't send as much.
+const CHUNK_SMALL: usize = 64 * 1024;
+
+// The piece size for writing to a server. Only OpenSSH and servers that follow it closely answer its
+// disk space request.
+async fn write_chunk(sftp: &SftpSession, dir: &str) -> usize {
+    match sftp.fs_info(dir).await {
+        Ok(Some(_)) => CHUNK_LARGE,
+        _ => CHUNK_SMALL,
+    }
+}
+
+// How soon a cancel is noticed while the network doesn't answer.
+const CANCEL_POLL: Duration = Duration::from_millis(200);
+
+// Run one step of a transfer, or give it up as soon as the user cancels: a stalled network must not
+// block the cancel. A late answer to an abandoned request is ignored by the session.
+async fn or_cancelled<T>(
+    cancel: &CancelFlag,
+    step: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    let cancelled = async {
+        while !cancel.is_cancelled() {
+            tokio::time::sleep(CANCEL_POLL).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = cancelled => Err(TRANSFER_CANCELLED.to_string()),
+        result = step => result,
+    }
+}
+
+fn ensure_not_cancelled(cancel: &CancelFlag) -> Result<(), String> {
+    if cancel.is_cancelled() {
+        return Err(TRANSFER_CANCELLED.to_string());
+    }
+    Ok(())
+}
+
+// What the tree walkers below carry from item to item.
+#[derive(Clone, Copy)]
+struct Walk<'a> {
+    prog: &'a ProgressState<'a>,
+    links: &'a Links,
+    // Folders between the copied folder and the current item; None for the copied item itself.
+    depth: Option<usize>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(prog: &'a ProgressState<'a>, links: &'a Links) -> Self {
+        Walk {
+            prog,
+            links,
+            depth: None,
+        }
+    }
+
+    fn child(self) -> Self {
+        Walk {
+            depth: Some(self.depth.map_or(0, |depth| depth + 1)),
+            ..self
+        }
+    }
 }
 
 // Emit at most one update per ~1 MB (plus the caller's final flush) so a big file animates the bar
@@ -1046,20 +1138,22 @@ where
     W: tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; prog.chunk];
     let mut since_report: u64 = 0;
     loop {
-        let n = reader
-            .read(&mut buf)
-            .await
-            .map_err(|e| format!("read failed: {e}"))?;
+        let n = or_cancelled(prog.cancel, async {
+            let read = reader.read(&mut buf).await;
+            read.map_err(|e| format!("read failed: {e}"))
+        })
+        .await?;
         if n == 0 {
             break;
         }
-        writer
-            .write_all(&buf[..n])
-            .await
-            .map_err(|e| format!("write failed: {e}"))?;
+        or_cancelled(prog.cancel, async {
+            let written = writer.write_all(&buf[..n]).await;
+            written.map_err(|e| format!("write failed: {e}"))
+        })
+        .await?;
         let done = prog.done.fetch_add(n as u64, Ordering::Relaxed) + n as u64;
         since_report += n as u64;
         if since_report >= PROGRESS_STEP {
@@ -1070,10 +1164,23 @@ where
     Ok(())
 }
 
-// Stream a local file up to a remote path (chunked; `create` opens CREATE|TRUNCATE|WRITE — russh-
-// sftp's `write` uses only WRITE and fails with "no such file" on a new upload).
+// Open a new remote file. An existing item is an error: nothing is overwritten, and nothing is
+// written through a link.
+async fn create_remote_file(
+    sftp: &SftpSession,
+    path: String,
+) -> Result<russh_sftp::client::fs::File, String> {
+    sftp.open_with_flags(
+        path.clone(),
+        OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
+    )
+    .await
+    .map_err(|e| format!("could not create {path}: {e}"))
+}
+
+// Stream a local file up to a new remote path (chunked).
 async fn stream_to_remote(
-    session: &RemoteSession,
+    sftp: &SftpSession,
     local: &Path,
     remote: String,
     prog: &ProgressState<'_>,
@@ -1081,12 +1188,8 @@ async fn stream_to_remote(
     use tokio::io::AsyncWriteExt;
     let mut src = tokio::fs::File::open(local)
         .await
-        .map_err(|e| e.to_string())?;
-    let mut dst = session
-        .sftp
-        .create(remote)
-        .await
-        .map_err(|e| format!("create failed: {e}"))?;
+        .map_err(|e| format!("{}: {e}", local.display()))?;
+    let mut dst = create_remote_file(sftp, remote).await?;
     copy_stream(&mut src, &mut dst, prog).await?;
     dst.shutdown()
         .await
@@ -1094,43 +1197,42 @@ async fn stream_to_remote(
     Ok(())
 }
 
-// Stream a remote file down to a local path (chunked).
+// Stream a remote file down to a local path, opened with `options` (chunked).
 async fn stream_from_remote(
-    session: &RemoteSession,
+    sftp: &SftpSession,
     remote: &str,
     local: &Path,
+    options: &tokio::fs::OpenOptions,
     prog: &ProgressState<'_>,
 ) -> Result<(), String> {
-    let mut src = session
-        .sftp
+    use tokio::io::AsyncWriteExt;
+    let mut src = sftp
         .open(remote)
         .await
         .map_err(|e| format!("open failed: {e}"))?;
-    let mut dst = tokio::fs::File::create(local)
+    let mut dst = options
+        .open(local)
         .await
-        .map_err(|e| e.to_string())?;
-    copy_stream(&mut src, &mut dst, prog).await
+        .map_err(|e| format!("{}: {e}", local.display()))?;
+    copy_stream(&mut src, &mut dst, prog).await?;
+    // tokio writes in the background: without this the last error (a full disk) would be lost.
+    dst.flush().await.map_err(|e| format!("write failed: {e}"))
 }
 
-// Stream a remote file to another remote path (reads via `src`, writes via `dst`; chunked).
+// Stream a remote file to a new remote path (reads via `src`, writes via `dst`; chunked).
 async fn stream_remote_to_remote(
-    src: &RemoteSession,
-    dst: &RemoteSession,
+    src: &SftpSession,
+    dst: &SftpSession,
     from: &str,
     to: String,
     prog: &ProgressState<'_>,
 ) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
     let mut reader = src
-        .sftp
         .open(from)
         .await
         .map_err(|e| format!("open failed: {e}"))?;
-    let mut writer = dst
-        .sftp
-        .create(to)
-        .await
-        .map_err(|e| format!("create failed: {e}"))?;
+    let mut writer = create_remote_file(dst, to).await?;
     copy_stream(&mut reader, &mut writer, prog).await?;
     writer
         .shutdown()
@@ -1139,106 +1241,257 @@ async fn stream_remote_to_remote(
     Ok(())
 }
 
-// Upload a local file/dir tree to a remote destination path.
+// Upload a local file/link/dir tree to a remote destination path.
 fn upload<'a>(
-    session: &'a RemoteSession,
+    sftp: &'a SftpSession,
     local: PathBuf,
     remote: String,
-    prog: &'a ProgressState<'a>,
+    walk: Walk<'a>,
 ) -> Transfer<'a> {
     Box::pin(async move {
-        let meta = std::fs::metadata(&local).map_err(|e| e.to_string())?;
-        if meta.is_dir() {
-            session
-                .sftp
-                .create_dir(remote.clone())
-                .await
-                .map_err(|e| format!("mkdir failed: {e}"))?;
-            for entry in std::fs::read_dir(&local).map_err(|e| e.to_string())? {
-                let entry = entry.map_err(|e| e.to_string())?;
-                let child = format!(
-                    "{}/{}",
-                    remote.trim_end_matches('/'),
-                    entry.file_name().to_string_lossy()
-                );
-                upload(session, entry.path(), child, prog).await?;
-            }
-            Ok(())
-        } else {
-            stream_to_remote(session, &local, remote, prog).await
+        ensure_not_cancelled(walk.prog.cancel)?;
+        let fail = |e: std::io::Error| format!("{}: {e}", local.display());
+        let meta = std::fs::symlink_metadata(&local).map_err(fail)?;
+        if meta.is_symlink() {
+            let target = read_local_link(&local)?;
+            walk.links.create_remote(sftp, &remote, &target).await?;
+            walk.links.count(walk.depth, &target);
+            return Ok(());
         }
+        if is_special(&meta) {
+            return Err(format!("{}: {SPECIAL_FILE_ERROR}", local.display()));
+        }
+        if !meta.is_dir() {
+            return stream_to_remote(sftp, &local, remote, walk.prog).await;
+        }
+        sftp.create_dir(remote.clone())
+            .await
+            .map_err(|e| format!("mkdir failed: {e}"))?;
+        for entry in std::fs::read_dir(&local).map_err(fail)? {
+            let entry = entry.map_err(fail)?;
+            let child = format!(
+                "{}/{}",
+                remote.trim_end_matches('/'),
+                entry.file_name().to_string_lossy()
+            );
+            upload(sftp, entry.path(), child, walk.child()).await?;
+        }
+        Ok(())
     })
 }
 
-// Download a remote file/dir tree to a local destination path.
+// Download a remote file/link/dir tree to a local destination path. Everything is created new, so a
+// server can't send a link and then write through it.
 fn download_tree<'a>(
-    session: &'a RemoteSession,
+    sftp: &'a SftpSession,
     remote: String,
     local: PathBuf,
-    prog: &'a ProgressState<'a>,
+    walk: Walk<'a>,
 ) -> Transfer<'a> {
     Box::pin(async move {
-        let meta = session
-            .sftp
-            .metadata(&remote)
+        ensure_not_cancelled(walk.prog.cancel)?;
+        let fail = |e: std::io::Error| format!("{}: {e}", local.display());
+        let meta = sftp
+            .symlink_metadata(&remote)
             .await
             .map_err(|e| format!("stat failed: {e}"))?;
-        if meta.is_dir() {
-            std::fs::create_dir_all(&local).map_err(|e| e.to_string())?;
-            for entry in session
-                .sftp
-                .read_dir(&remote)
-                .await
-                .map_err(|e| format!("read_dir failed: {e}"))?
-            {
-                let child = format!("{}/{}", remote.trim_end_matches('/'), entry.file_name());
-                download_tree(session, child, local.join(entry.file_name()), prog).await?;
-            }
-            Ok(())
-        } else {
-            stream_from_remote(session, &remote, &local, prog).await
+        if meta.is_symlink() {
+            let target = read_remote_link(sftp, &remote).await?;
+            create_local_link(&local, &target).map_err(fail)?;
+            walk.links.count(walk.depth, &target);
+            return Ok(());
         }
+        if links::is_special(&meta) {
+            return Err(format!("{remote}: {SPECIAL_FILE_ERROR}"));
+        }
+        if !meta.is_dir() {
+            let mut new_file = tokio::fs::OpenOptions::new();
+            new_file.write(true).create_new(true);
+            return stream_from_remote(sftp, &remote, &local, &new_file, walk.prog).await;
+        }
+        std::fs::create_dir(&local).map_err(fail)?;
+        for entry in or_cancelled(walk.prog.cancel, list(sftp, &remote)).await? {
+            let name = entry.file_name();
+            let name = safe_child_name(&name)?;
+            let child = format!("{}/{name}", remote.trim_end_matches('/'));
+            download_tree(sftp, child, local.join(name), walk.child()).await?;
+        }
+        Ok(())
     })
 }
 
-// Copy a remote file/dir tree to another remote path (reads via `src`, writes via `dst`; they may
-// be the same host). SFTP has no server-side copy, so bytes round-trip through the app.
+async fn list(sftp: &SftpSession, dir: &str) -> Result<russh_sftp::client::fs::ReadDir, String> {
+    sftp.read_dir(dir)
+        .await
+        .map_err(|e| format!("read_dir failed: {e}"))
+}
+
+async fn read_remote_link(sftp: &SftpSession, link: &str) -> Result<String, String> {
+    sftp.read_link(link)
+        .await
+        .map_err(|e| format!("could not read the link {link}: {e}"))
+}
+
+// Copy a remote file/link/dir tree to another remote path (reads via `src`, writes via `dst`; they
+// may be the same host). SFTP has no server-side copy, so bytes round-trip through the app.
 fn remote_copy<'a>(
-    src: &'a RemoteSession,
-    dst: &'a RemoteSession,
+    src: &'a SftpSession,
+    dst: &'a SftpSession,
     from: String,
     to: String,
-    prog: &'a ProgressState<'a>,
+    walk: Walk<'a>,
 ) -> Transfer<'a> {
     Box::pin(async move {
+        ensure_not_cancelled(walk.prog.cancel)?;
         let meta = src
-            .sftp
-            .metadata(&from)
+            .symlink_metadata(&from)
             .await
             .map_err(|e| format!("stat failed: {e}"))?;
-        if meta.is_dir() {
-            dst.sftp
-                .create_dir(to.clone())
-                .await
-                .map_err(|e| format!("mkdir failed: {e}"))?;
-            for entry in src
-                .sftp
-                .read_dir(&from)
-                .await
-                .map_err(|e| format!("read_dir failed: {e}"))?
-            {
-                let child_from = format!("{}/{}", from.trim_end_matches('/'), entry.file_name());
-                let child_to = format!("{}/{}", to.trim_end_matches('/'), entry.file_name());
-                remote_copy(src, dst, child_from, child_to, prog).await?;
-            }
-            Ok(())
-        } else {
-            stream_remote_to_remote(src, dst, &from, to, prog).await
+        if meta.is_symlink() {
+            let target = read_remote_link(src, &from).await?;
+            walk.links.create_remote(dst, &to, &target).await?;
+            walk.links.count(walk.depth, &target);
+            return Ok(());
         }
+        if links::is_special(&meta) {
+            return Err(format!("{from}: {SPECIAL_FILE_ERROR}"));
+        }
+        if !meta.is_dir() {
+            return stream_remote_to_remote(src, dst, &from, to, walk.prog).await;
+        }
+        dst.create_dir(to.clone())
+            .await
+            .map_err(|e| format!("mkdir failed: {e}"))?;
+        for entry in or_cancelled(walk.prog.cancel, list(src, &from)).await? {
+            // One server must not choose where we write on another.
+            let name = entry.file_name();
+            let name = safe_child_name(&name)?;
+            let child_from = format!("{}/{name}", from.trim_end_matches('/'));
+            let child_to = format!("{}/{name}", to.trim_end_matches('/'));
+            remote_copy(src, dst, child_from, child_to, walk.child()).await?;
+        }
+        Ok(())
     })
 }
 
-// Total byte size of a local file or directory tree (for transfer progress).
+// The three copies below work under a hidden temporary name next to the destination, renamed when the
+// copy is complete, so a failure or a cancel never leaves half an item under the real name. Once it
+// has its final name it is too late to cancel and the copy counts as done.
+
+// Upload `local` to `to`.
+async fn upload_item(
+    sftp: &SftpSession,
+    local: PathBuf,
+    to: Destination<'_>,
+    walk: Walk<'_>,
+) -> Result<PlacedRemote, String> {
+    let partial = remote_child(to.dir, &staging_name());
+    let copied = upload(sftp, local.clone(), partial.clone(), walk).await;
+    let source = Some(Source::Local(&local));
+    finish_remote(sftp, copied, source, &partial, to, walk.prog.cancel).await
+}
+
+// Copy `from` on `src` to `to` on `dst`. `same_host` when both are the same connection.
+async fn remote_copy_item(
+    src: &SftpSession,
+    dst: &SftpSession,
+    from: String,
+    to: Destination<'_>,
+    same_host: bool,
+    walk: Walk<'_>,
+) -> Result<PlacedRemote, String> {
+    let partial = remote_child(to.dir, &staging_name());
+    let copied = remote_copy(src, dst, from.clone(), partial.clone(), walk).await;
+    // On the same connection it was checked before copying.
+    let source = (!same_host).then_some(Source::Remote(src, &from));
+    finish_remote(dst, copied, source, &partial, to, walk.prog.cancel).await
+}
+
+// Download `remote` into the local folder `dir`; `policy` decides what happens if `name` is taken.
+// The temporary copy removes itself on any failure (see Staging).
+async fn download_item(
+    sftp: &SftpSession,
+    remote: String,
+    dir: &str,
+    name: &str,
+    policy: &ConflictPolicy<'_>,
+    walk: Walk<'_>,
+) -> Result<Placed, String> {
+    if policy.choice() == OnConflict::Fail && super::fs::name_is_taken(&Path::new(dir).join(name)) {
+        return Err(NAME_TAKEN.to_string());
+    }
+    let mut staging = Staging::new(Path::new(dir));
+    let partial = staging.path.to_string_lossy().into_owned();
+    // The user knows the item by its own name, not by the temporary one.
+    download_tree(sftp, remote.clone(), staging.path.clone(), walk)
+        .await
+        .map_err(|e| e.replace(&partial, name))?;
+    if policy.choice() == OnConflict::Replace {
+        ensure_source_survives(Source::Remote(sftp, &remote), &partial, dir, name).await?;
+    }
+    ensure_not_cancelled(walk.prog.cancel)?;
+    let placed = match policy {
+        ConflictPolicy::KeepBoth => staging.place_as(|| unique_local(dir, name)).map(Placed::from),
+        _ => place(policy, Path::new(dir), name.as_ref(), &mut |dest| {
+            staging.place_at(dest)
+        }),
+    };
+    placed.map_err(|e| match e.to_string() {
+        marker if marker == NAME_TAKEN => marker,
+        error => format!("{name}: {error}"),
+    })
+}
+
+fn remote_child(dir: &str, name: &str) -> String {
+    format!("{}/{name}", dir.trim_end_matches('/'))
+}
+
+// Give a complete remote copy its final name, or remove what a failed one left. `source` is given
+// when it is still to be checked that replacing doesn't destroy it.
+async fn finish_remote(
+    sftp: &SftpSession,
+    copied: Result<(), String>,
+    source: Option<Source<'_>>,
+    partial: &str,
+    to: Destination<'_>,
+    cancel: &CancelFlag,
+) -> Result<PlacedRemote, String> {
+    let placed = async {
+        copied?;
+        if let (OnConflict::Replace, Some(source)) = (to.on_conflict, source) {
+            ensure_source_survives(source, partial, to.dir, to.name).await?;
+        }
+        ensure_not_cancelled(cancel)?;
+        place_remote(sftp, partial, to).await
+    };
+    let error = match placed.await {
+        Ok(placed) => return Ok(placed),
+        Err(error) => error,
+    };
+    if let Err(cleanup) = discard_remote(sftp, partial).await {
+        eprintln!("[sftp] could not remove {partial}: {cleanup}");
+        let reason = if error == TRANSFER_CANCELLED {
+            "cancelled".to_string()
+        } else {
+            error.replace(partial, to.name)
+        };
+        return Err(format!(
+            "{reason}. An incomplete copy may remain on the server: {partial}"
+        ));
+    }
+    Err(error.replace(partial, to.name))
+}
+
+// Remove our own temporary copy, if it was created at all.
+async fn discard_remote(sftp: &SftpSession, partial: &str) -> Result<(), String> {
+    match sftp.symlink_metadata(partial).await {
+        Ok(_) => remove_tree(sftp, partial).await,
+        Err(SftpError::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+// Total byte size of a local file or directory tree (for transfer progress). Links count as 0.
 fn local_tree_size(path: &Path) -> u64 {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => std::fs::read_dir(path)
@@ -1249,15 +1502,17 @@ fn local_tree_size(path: &Path) -> u64 {
                     .sum()
             })
             .unwrap_or(0),
-        Ok(meta) => meta.len(),
-        Err(_) => 0,
+        Ok(meta) if meta.is_file() => meta.len(),
+        _ => 0,
     }
 }
 
 // Total byte size of a remote file or directory tree (a file's own size, else a recursive walk over
-// the given session). Errors count as 0 — this only feeds the progress-bar estimate.
-async fn remote_tree_size(session: &RemoteSession, path: &str) -> u64 {
-    match session.sftp.metadata(path).await {
+// the given session). Links count as 0, like in the copy. Errors count as 0 — this only feeds the
+// progress-bar estimate.
+async fn remote_tree_size(sftp: &SftpSession, path: &str) -> u64 {
+    match sftp.symlink_metadata(path).await {
+        Ok(meta) if meta.is_symlink() => return 0,
         Ok(meta) if !meta.is_dir() => return meta.size.unwrap_or(0),
         Ok(_) => {}
         Err(_) => return 0,
@@ -1265,31 +1520,23 @@ async fn remote_tree_size(session: &RemoteSession, path: &str) -> u64 {
     let mut total = 0u64;
     let mut stack = vec![path.to_string()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = session.sftp.read_dir(&dir).await else {
+        let Ok(entries) = sftp.read_dir(&dir).await else {
             continue;
         };
         for entry in entries {
-            if entry.file_type().is_dir() {
+            let kind = entry.file_type();
+            if kind.is_dir() {
                 stack.push(format!(
                     "{}/{}",
                     dir.trim_end_matches('/'),
                     entry.file_name()
                 ));
-            } else {
+            } else if !kind.is_symlink() {
                 total += entry.metadata().size.unwrap_or(0);
             }
         }
     }
     total
-}
-
-fn remove_local(path: &str) -> Result<(), String> {
-    let p = Path::new(path);
-    if p.is_dir() {
-        std::fs::remove_dir_all(p).map_err(|e| e.to_string())
-    } else {
-        std::fs::remove_file(p).map_err(|e| e.to_string())
-    }
 }
 
 // The folder names of a remote path, with ".", ".." and repeated slashes resolved. Compared as a
@@ -1321,52 +1568,84 @@ fn is_in_remote_dir(source: &str, dest_dir: &str) -> bool {
 }
 
 // Copy (or move, when `is_move`) `source` into `dest_dir` across the local/remote boundary. Returns
-// the final destination path (a local path or a `sftp://` URL). At least one endpoint is remote —
-// pure local↔local is handled by the local core in fs.rs.
+// the final destination path (a local path or a `sftp://` URL) and how many links may not work there.
+// At least one endpoint is remote — pure local↔local is handled by the local core in fs.rs.
 pub async fn transfer(
     app: &AppHandle,
     source: &str,
     dest_dir: &str,
     is_move: bool,
+    policy: &ConflictPolicy<'_>,
     report: &(dyn Fn(u64, u64) + Send + Sync),
-) -> Result<String, String> {
+    cancel: &CancelFlag,
+) -> Result<TransferOutcome, String> {
     let name = base_name(source);
+    let to_server = |dir| Destination {
+        dir,
+        name: &name,
+        on_conflict: policy.choice(),
+    };
+    // The outcome of placing an item on the server `conn`.
+    let on_server = |conn: &str, placed: PlacedRemote, outside_links: u64| TransferOutcome {
+        dest: remote_url(conn, &placed.dest),
+        outside_links,
+        replaced_in_trash: None,
+        leftover: placed.leftover.map(|path| remote_url(conn, &path)),
+    };
     match (resolve(source), resolve(dest_dir)) {
         // Local → remote: upload.
         (Target::Local(local), Target::Remote { conn, path }) => {
-            let session = session_for(app, &conn).await?;
-            let dest = unique_remote(&session, &path, &name).await?;
-            eprintln!("[sftp] upload {local} → '{conn}':{dest}");
-            let total = local_tree_size(Path::new(&local));
+            let session = or_cancelled(cancel, session_for(app, &conn)).await?;
+            let to = to_server(&path);
+            or_cancelled(cancel, conflict::check(&session.sftp, None, to)).await?;
+            eprintln!("[sftp] upload {local} → '{conn}':{path}");
+            let source_path = PathBuf::from(&local);
+            // Off the async threads: a big folder takes a while to measure.
+            let size = tokio::task::spawn_blocking(move || local_tree_size(&source_path));
+            let total = or_cancelled(cancel, async { size.await.map_err(|e| e.to_string()) }).await?;
             let prog = ProgressState {
                 done: AtomicU64::new(0),
                 total,
                 report,
+                cancel,
+                chunk: write_chunk(&session.sftp, &path).await,
             };
-            upload(&session, PathBuf::from(&local), dest.clone(), &prog).await?;
+            let links = Links::new(false);
+            let walk = Walk::new(&prog, &links);
+            let placed = upload_item(&session.sftp, PathBuf::from(&local), to, walk).await?;
             report(total, total);
             if is_move {
-                remove_local(&local)?;
+                remove_item(Path::new(&local)).map_err(|e| e.to_string())?;
             }
-            Ok(remote_url(&conn, &dest))
+            Ok(on_server(&conn, placed, links.outside()))
         }
         // Remote → local: download.
         (Target::Remote { conn, path }, Target::Local(local_dir)) => {
-            let session = session_for(app, &conn).await?;
-            let dest = unique_local(&local_dir, &name);
-            eprintln!("[sftp] download '{conn}':{path} → {}", dest.display());
-            let total = remote_tree_size(&session, &path).await;
+            let session = or_cancelled(cancel, session_for(app, &conn)).await?;
+            let name = safe_child_name(&name)?;
+            eprintln!("[sftp] download '{conn}':{path} → {local_dir}");
+            let size = remote_tree_size(&session.sftp, &path);
+            let total = or_cancelled(cancel, async { Ok(size.await) }).await?;
             let prog = ProgressState {
                 done: AtomicU64::new(0),
                 total,
                 report,
+                cancel,
+                chunk: CHUNK_LARGE,
             };
-            download_tree(&session, path.clone(), dest.clone(), &prog).await?;
+            let links = Links::new(false);
+            let walk = Walk::new(&prog, &links);
+            let sftp = &session.sftp;
+            let placed =
+                download_item(sftp, path.clone(), &local_dir, name, policy, walk).await?;
             report(total, total);
             if is_move {
                 remove(app, &conn, &path).await?;
             }
-            Ok(dest.to_string_lossy().into_owned())
+            Ok(TransferOutcome {
+                outside_links: links.outside(),
+                ..placed.into()
+            })
         }
         // Remote → remote: server-side rename when moving within one host, else byte round-trip.
         (Target::Remote { conn: sc, path: sp }, Target::Remote { conn: dc, path: dp }) => {
@@ -1377,33 +1656,40 @@ pub async fn transfer(
             }
             if is_move && sc == dc && is_in_remote_dir(&sp, &dp) {
                 report(1, 1);
-                return Ok(source.to_string());
+                return Ok(source.to_string().into());
             }
-            let src = session_for(app, &sc).await?;
-            let dst = session_for(app, &dc).await?;
-            let dest = unique_remote(&dst, &dp, &name).await?;
+            let src = or_cancelled(cancel, session_for(app, &sc)).await?;
+            let dst = or_cancelled(cancel, session_for(app, &dc)).await?;
+            let to = to_server(&dp);
+            let same_host_source = (sc == dc).then_some(sp.as_str());
+            or_cancelled(cancel, conflict::check(&dst.sftp, same_host_source, to)).await?;
             if is_move && sc == dc {
-                eprintln!("[sftp] move '{sc}':{sp} → {dest}");
-                src.sftp
-                    .rename(sp.clone(), dest.clone())
-                    .await
-                    .map_err(|e| format!("move failed: {e}"))?;
+                ensure_not_cancelled(cancel)?;
+                eprintln!("[sftp] move '{sc}':{sp} → {dp}");
+                let placed = place_remote(&dst.sftp, &sp, to).await?;
                 report(1, 1); // instant server-side rename — no bytes moved
-                return Ok(remote_url(&dc, &dest));
+                return Ok(on_server(&dc, placed, 0));
             }
-            eprintln!("[sftp] copy '{sc}':{sp} → '{dc}':{dest}");
-            let total = remote_tree_size(&src, &sp).await;
+            eprintln!("[sftp] copy '{sc}':{sp} → '{dc}':{dp}");
+            let size = remote_tree_size(&src.sftp, &sp);
+            let total = or_cancelled(cancel, async { Ok(size.await) }).await?;
             let prog = ProgressState {
                 done: AtomicU64::new(0),
                 total,
                 report,
+                cancel,
+                chunk: write_chunk(&dst.sftp, &dp).await,
             };
-            remote_copy(&src, &dst, sp.clone(), dest.clone(), &prog).await?;
+            let links = Links::new(sc == dc);
+            let walk = Walk::new(&prog, &links);
+            let (from, same_host) = (sp.clone(), sc == dc);
+            let placed =
+                remote_copy_item(&src.sftp, &dst.sftp, from, to, same_host, walk).await?;
             report(total, total);
             if is_move {
                 remove(app, &sc, &sp).await?;
             }
-            Ok(remote_url(&dc, &dest))
+            Ok(on_server(&dc, placed, links.outside()))
         }
         (Target::Local(_), Target::Local(_)) => {
             Err("local transfer must not route through sftp".to_string())

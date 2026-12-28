@@ -966,6 +966,37 @@ export const en = {
     // Tooltip on the status-bar disk readout, which opens the OS Storage settings pane.
     title: "Storage",
   },
+  // Asked before a copy or move when an item's name is already taken in the destination.
+  conflict: {
+    title: "Name already in use",
+    titleCounted: (n: number, total: number) =>
+      `Name already in use (${n} of ${total})`,
+    message: (name: string) =>
+      `"${name}" already exists in this location. What do you want to do?`,
+    existing: "Existing",
+    incoming: "New",
+    fileDetails: (size: string, modified: string) =>
+      `${size}, modified ${modified}`,
+    folderDetails: (modified: string) => `Folder, modified ${modified}`,
+    brokenLinkDetails: (modified: string) =>
+      `Broken link, modified ${modified}`,
+    replaceNote: "If you replace it, the existing item goes to the Trash.",
+    replaceFolderNote:
+      "If you replace it, the whole existing folder goes to the Trash. Contents are not merged.",
+    replacePermanentNote:
+      "If you replace it, the existing item is deleted from the server. This can't be undone.",
+    replaceFolderPermanentNote:
+      "If you replace it, the whole existing folder is deleted from the server. Contents are not merged. This can't be undone.",
+    cannotReplace:
+      "It can't be replaced, because it is or contains the item you are copying or moving.",
+    applyToAll: (remaining: number) =>
+      remaining === 1
+        ? "Apply to the other conflict too"
+        : `Apply to the other ${remaining} conflicts too`,
+    skip: "Skip",
+    replace: "Replace",
+    keepBoth: "Keep both",
+  },
   directory: {
     entriesLabel: "Files and folders",
     resizeColumn: "Resize column",
@@ -1048,11 +1079,21 @@ export const en = {
     showFailures: "Show what failed",
     showingHidden: "Showing hidden files",
     hidingHidden: "Hiding hidden files",
+    outsideLinks: (n: number) =>
+      n === 1
+        ? "1 link points to an item that wasn't included and may not work there"
+        : `${n} links point to items that weren't included and may not work there`,
     copied: (label: string) => `Copied ${label}`,
     pathCopied: (n: number) => (n === 1 ? "Path copied" : "Paths copied"),
     cut: (label: string) => `Cut ${label}`,
-    pasted: (label: string) => `Pasted ${label}`,
-    moved: (label: string) => `Moved ${label}`,
+    // `skipped` counts the items left out because their name was taken.
+    pasted: (label: string, skipped = 0) =>
+      skipped ? `Pasted ${label}, ${skipped} skipped` : `Pasted ${label}`,
+    moved: (label: string, skipped = 0) =>
+      skipped ? `Moved ${label}, ${skipped} skipped` : `Moved ${label}`,
+    skipped: (n: number) => `${n} ${n === 1 ? "item" : "items"} skipped`,
+    // Status bar, while looking for taken names on a slow disk.
+    checkingNames: "Checking names…",
     textFileCreated: (name: string) => `Created ${name}`,
     trashed: (label: string) => `Moved ${label} to Trash`,
     restored: (label: string) => `Restored ${label}`,
@@ -1060,6 +1101,8 @@ export const en = {
     renamed: (name: string) => `Renamed to "${name}"`,
     undone: (label: string) => `Undone — ${label}`,
     redone: (label: string) => `Redone — ${label}`,
+    nothingToUndo: "Nothing to undo",
+    nothingToRedo: "Nothing to redo",
     accessDenied: {
       title: "Can't read this folder",
       description:
@@ -1115,9 +1158,15 @@ export const en = {
       `Could not paste ${name}: ${reason}`,
     copyIntoSelf: "a folder can't be placed inside itself",
     cancelTransfer: (reason: string) => `Could not cancel: ${reason}`,
+    checkNames: (reason: string) =>
+      `Nothing was copied or moved. Could not check the destination: ${reason}`,
     rename: (reason: string) => `Could not rename: ${reason}`,
     undo: (reason: string) => `Could not undo: ${reason}`,
     redo: (reason: string) => `Could not redo: ${reason}`,
+    replacedLeftover: (path: string) =>
+      `The new item is in place, but part of the replaced one could not be deleted: ${path}`,
+    notRestored: (label: string) =>
+      `Could not bring ${label} back from the Trash`,
     createFolder: (reason: string) => `Could not create folder: ${reason}`,
     createTextFile: (reason: string) => `Could not create text file: ${reason}`,
     copyImage: (reason: string) => `Could not copy image: ${reason}`,

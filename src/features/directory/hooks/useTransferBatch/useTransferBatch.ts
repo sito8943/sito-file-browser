@@ -10,15 +10,16 @@ import {
   type OperationFailure,
 } from "../useBatchFailures";
 import type { Transfer } from "../useFileOperations/types";
-import { progressLabel } from "../useFileOperations/utils";
+import { progressLabel, toTransfer } from "../useFileOperations/utils";
 
 import type {
   CancellableBatch,
   TransferBatchResult,
   TransferCancel,
+  TransferItem,
   UseTransferBatchArgs,
 } from "./types";
-import { isCancellable, isTransferCancelled } from "./utils";
+import { isTransferCancelled } from "./utils";
 
 // Copies or moves a list of items one by one, with status-bar progress, and lets the user cancel:
 // the current item is undone by the backend, the ones already done stay, the rest is not started.
@@ -30,7 +31,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
 
   const runTransfers = useCallback(
     async (
-      sources: string[],
+      items: TransferItem[],
       destDir: string,
       isCopy: boolean,
     ): Promise<TransferBatchResult> => {
@@ -38,27 +39,30 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
       const operation = isCopy ? BATCH_OPERATION.COPY : BATCH_OPERATION.MOVE;
       const transfers: Transfer[] = [];
       const failures: OperationFailure[] = [];
+      const leftovers: string[] = [];
+      let outsideLinks = 0;
       let cancelled = false;
 
-      setBatch(
-        isCancellable(sources, destDir) ? { id, cancelling: false } : null,
-      );
+      setBatch({ id, cancelling: false });
       try {
-        for (const [index, source] of sources.entries()) {
+        for (const [index, item] of items.entries()) {
           if (cancelledIds.current.has(id)) {
             cancelled = true;
             break;
           }
           // "Copying 3 of 10…" for the item in flight, with its byte progress streamed from Rust.
-          const label = progressLabel(operation, index, sources.length);
+          const label = progressLabel(operation, index, items.length);
+          const { source, onConflict } = item;
           const onProgress = (p: { processed: number; total: number }) =>
             setProgress({ label, done: p.processed, total: p.total });
           setProgress({ label, done: 0, total: 0 });
           try {
-            const to = isCopy
-              ? await fs.copy(source, destDir, onProgress, id)
-              : await fs.move(source, destDir, onProgress, id);
-            transfers.push({ from: source, to });
+            const outcome = isCopy
+              ? await fs.copy(source, destDir, onProgress, id, onConflict)
+              : await fs.move(source, destDir, onProgress, id, onConflict);
+            transfers.push(toTransfer(source, outcome, onConflict));
+            outsideLinks += outcome.outsideLinks;
+            if (outcome.leftover) leftovers.push(outcome.leftover);
           } catch (err) {
             if (isTransferCancelled(err)) {
               cancelled = true;
@@ -73,7 +77,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
         // Another batch may have started meanwhile; its button stays.
         setBatch((current) => (current?.id === id ? null : current));
       }
-      return { transfers, failures, cancelled };
+      return { transfers, outsideLinks, leftovers, failures, cancelled };
     },
     [fs, setProgress],
   );

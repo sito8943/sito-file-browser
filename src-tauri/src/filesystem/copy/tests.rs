@@ -13,9 +13,11 @@ fn copy(source: &Path, dest_dir: &Path) -> Result<PathBuf, String> {
         source,
         dest_dir,
         source.file_name().unwrap(),
+        &ConflictPolicy::KeepBoth,
         &mut |_, _| {},
         &CancelFlag::default(),
     )
+    .map(|placed| placed.dest)
 }
 
 fn run_engine(engine: CopyTree, source: &Path, dest: &Path) {
@@ -157,6 +159,7 @@ fn progress_grows_up_to_the_total() {
         &folder,
         &dest_dir,
         OsStr::new("folder"),
+        &ConflictPolicy::KeepBoth,
         &mut |done, total| seen.push((done, total)),
         &CancelFlag::default(),
     )
@@ -187,6 +190,7 @@ fn cancel_leaves_nothing_behind() {
             &folder,
             &dest_dir,
             OsStr::new("folder"),
+            &ConflictPolicy::KeepBoth,
             &mut |done, _| {
                 last = done;
                 if done >= stop_at {
@@ -229,6 +233,7 @@ fn cancel_stops_inside_a_big_file() {
         &file,
         &volume,
         OsStr::new("big"),
+        &ConflictPolicy::KeepBoth,
         &mut |done, _| {
             last = done;
             if done > 0 {

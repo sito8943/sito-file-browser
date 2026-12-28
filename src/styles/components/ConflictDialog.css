@@ -1,0 +1,68 @@
+.conflict_modal {
+  width: var(--size-conflict-width);
+  max-width: calc(100vw - var(--space-8));
+}
+
+.conflict_modal .conflict_body {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.conflict_modal .conflict_message {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* "On disk / New" labels in one column, their details in the other. */
+.conflict_modal .conflict_items {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1-5) var(--space-3);
+  font-size: var(--font-size-md);
+}
+
+.conflict_modal .conflict_items dt {
+  color: var(--color-text-secondary);
+}
+
+.conflict_modal .conflict_items dd {
+  min-width: 0;
+  color: var(--color-text-primary);
+}
+
+.conflict_modal .conflict_note {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+}
+
+.conflict_modal .conflict_all {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.conflict_modal .dialog_actions {
+  padding-top: var(--space-3);
+  border-top: var(--border-width-default) solid var(--color-border-soft);
+}
+
+/* Replacing on a server can't be undone. Same solid red as the confirmation dialog. */
+.conflict_modal .Button.destructive {
+  background-color: var(--color-danger-solid);
+  border-color: var(--color-danger-solid);
+  color: var(--color-text-on-solid);
+}
+
+.conflict_modal .Button.destructive:hover {
+  background-color: var(--color-danger-solid-hover);
+  border-color: var(--color-danger-solid-hover);
+  color: var(--color-text-on-solid);
+}

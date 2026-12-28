@@ -145,6 +145,7 @@
   --size-settings-nav-width: 172px;
   --size-settings-dot: var(--space-1-5);
   --size-confirmation-width: 380px;
+  --size-conflict-width: 420px;
   --size-folder-picker-width: 680px;
   --size-folder-picker-source-width: 176px;
   --size-folder-picker-list-height: 340px;

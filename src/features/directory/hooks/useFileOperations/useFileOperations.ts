@@ -14,10 +14,15 @@ import { basename, dirname } from "@/shared/utils";
 import { TRASH_DIR_NAME, SFTP_SCHEME } from "@/shared/constants";
 import { t } from "@/lang";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
-import { CLIPBOARD_MODE } from "@/features/directory/constants";
+import {
+  CLIPBOARD_MODE,
+  NAME_CHECK_INDICATOR_DELAY_MS,
+} from "@/features/directory/constants";
 
-import { useHistory } from "../useHistory";
-import { useTransferBatch } from "../useTransferBatch";
+import { CONFLICT_CHOICE } from "../../components/ConflictDialog";
+import { useConflicts } from "../../providers/ConflictProvider";
+import { HISTORY_STATUS, useHistory } from "../useHistory";
+import { useTransferBatch, type TransferItem } from "../useTransferBatch";
 import {
   BATCH_OPERATION,
   toFailure,
@@ -29,6 +34,7 @@ import {
   withName,
   entryLabel,
   progressLabel,
+  isUndoable,
   moveHistoryEntry,
   copyHistoryEntry,
   trashHistoryEntry,
@@ -37,6 +43,7 @@ import {
 import type {
   Clipboard,
   OperationProgress,
+  TrashedItem,
   UseFileOperationsArgs,
 } from "./types";
 
@@ -52,6 +59,7 @@ export const useFileOperations = ({
   const { track } = useUsage();
   const { confirm } = useConfirm();
   const { pickFolder } = useFolderPicker();
+  const { resolveConflicts } = useConflicts();
   const [clipboard, setClipboard] = useState<Clipboard>(null);
   const {
     record,
@@ -137,7 +145,7 @@ export const useFileOperations = ({
       });
       const failures: OperationFailure[] = [];
       // The items that actually reached the Trash — the ones a trash undo can put back.
-      const trashed: string[] = [];
+      const trashed: TrashedItem[] = [];
       try {
         for (const [index, target] of targets.entries()) {
           setProgress(
@@ -148,9 +156,12 @@ export const useFileOperations = ({
               },
           );
           try {
-            await (permanent ? fs.deletePermanently(target) : fs.trash(target));
-            // Remote removals don't reach any Trash, so they're not put-back-able.
-            if (!permanent && !remote) trashed.push(target);
+            if (permanent) await fs.deletePermanently(target);
+            else {
+              const inTrash = await fs.trash(target);
+              // Remote removals don't reach any Trash, so they're not put-back-able.
+              if (!remote) trashed.push({ from: target, inTrash });
+            }
           } catch (err) {
             failures.push(toFailure(target, err));
           }
@@ -168,7 +179,8 @@ export const useFileOperations = ({
       // A trash is reversible (put-back); a permanent delete is not, so it's never recorded.
       if (trashed.length) {
         const trashDir = await join(await homeDir(), TRASH_DIR_NAME);
-        record(trashHistoryEntry(fs, trashed, trashDir, entryLabel(trashed)));
+        const label = entryLabel(trashed.map((item) => item.from));
+        record(trashHistoryEntry(fs, trashed, trashDir, label));
       }
 
       if (!failures.length)
@@ -236,7 +248,7 @@ export const useFileOperations = ({
         if (typeof dir === "string") {
           for (const target of unresolved) {
             try {
-              restoredPaths.push(await fs.move(target, dir));
+              restoredPaths.push((await fs.move(target, dir)).dest);
             } catch (err) {
               failures.push(toFailure(target, err));
             }
@@ -261,15 +273,64 @@ export const useFileOperations = ({
     [fs, refreshDir, setSelectedIDs, revealAction, pickFolder, reportFailures],
   );
 
+  // Look for names already taken in `destDir` and ask about them. Resolves to the items to transfer
+  // (the skipped ones left out), or null when the user cancelled. Rejects if the check failed.
+  const planTransfer = useCallback(
+    async (
+      sources: string[],
+      destDir: string,
+    ): Promise<TransferItem[] | null> => {
+      let indicated = false;
+      const indicator = setTimeout(() => {
+        indicated = true;
+        setProgress({ label: t.directory.checkingNames, done: 0, total: 0 });
+      }, NAME_CHECK_INDICATOR_DELAY_MS);
+      let conflicts;
+      try {
+        conflicts = await fs.findNameConflicts(sources, destDir);
+      } finally {
+        clearTimeout(indicator);
+        // Only its own message: another batch may be running.
+        if (indicated) setProgress(null);
+      }
+
+      const choices = await resolveConflicts(conflicts);
+      if (!choices) return null;
+      const bySource = new Map(
+        conflicts.map(({ source }, index) => [source.path, choices[index]]),
+      );
+      return sources.flatMap((source) => {
+        const choice = bySource.get(source) ?? CONFLICT_CHOICE.KEEP_BOTH;
+        return choice === CONFLICT_CHOICE.SKIP
+          ? []
+          : [{ source, onConflict: choice }];
+      });
+    },
+    [fs, resolveConflicts],
+  );
+
   // Copy or move items into `destDir`, then report it: toast, failures and one undo entry for what
-  // was really transferred. Resolves to the items left when the user cancelled, otherwise null.
+  // was really transferred. Resolves to the items still to do when the check failed or the user
+  // stopped it halfway, otherwise null: skipping items or closing the dialog is an answer, so nothing
+  // is left to do.
   const transferItems = useCallback(
     async (sources: string[], destDir: string, isCopy: boolean) => {
-      const { transfers, failures, cancelled } = await runTransfers(
-        sources,
-        destDir,
-        isCopy,
-      );
+      let items;
+      try {
+        items = await planTransfer(sources, destDir);
+      } catch (err) {
+        notify(t.errors.checkNames(String(err)), TOAST_TYPE.ERROR);
+        return { remaining: sources };
+      }
+      if (!items) return null;
+      const skipped = sources.length - items.length;
+      if (!items.length) {
+        notify(t.directory.skipped(skipped), TOAST_TYPE.INFO);
+        return null;
+      }
+
+      const { transfers, outsideLinks, leftovers, failures, cancelled } =
+        await runTransfers(items, destDir, isCopy);
       const done = transfers.map((transfer) => transfer.from);
       const label = entryLabel(done);
 
@@ -278,34 +339,42 @@ export const useFileOperations = ({
         failures,
         transfers.length + failures.length,
       );
-      if (transfers.length)
-        record(
-          isCopy
-            ? copyHistoryEntry(fs, transfers, destDir, label)
-            : moveHistoryEntry(fs, transfers, label),
-        );
+      const undoable = transfers.filter(isUndoable);
+      if (undoable.length) {
+        const undoLabel = entryLabel(undoable.map(({ from }) => from));
+        const historyEntry = isCopy ? copyHistoryEntry : moveHistoryEntry;
+        record(historyEntry(fs, undoable, undoLabel));
+      }
+      for (const path of leftovers)
+        notify(t.errors.replacedLeftover(path), TOAST_TYPE.ERROR);
+      if (outsideLinks)
+        notify(t.directory.outsideLinks(outsideLinks), TOAST_TYPE.INFO);
 
       if (cancelled) {
         const message = isCopy
           ? t.directory.copyCancelled
           : t.directory.moveCancelled;
-        notify(message(done.length, sources.length), TOAST_TYPE.INFO);
-        return { remaining: sources.filter((path) => !done.includes(path)) };
+        notify(message(done.length, items.length), TOAST_TYPE.INFO);
+        return {
+          remaining: items
+            .map((item) => item.source)
+            .filter((source) => !done.includes(source)),
+        };
       }
       if (!failures.length) {
         // The toast jumps to the destination folder and selects what landed there.
         notify(
-          isCopy ? t.directory.pasted(label) : t.directory.moved(label),
+          (isCopy ? t.directory.pasted : t.directory.moved)(label, skipped),
           TOAST_TYPE.SUCCESS,
           revealAction(
             destDir,
             transfers.map((transfer) => transfer.to),
           ),
         );
-      }
+      } else if (skipped) notify(t.directory.skipped(skipped), TOAST_TYPE.INFO);
       return null;
     },
-    [fs, record, reportFailures, revealAction, runTransfers],
+    [fs, planTransfer, record, reportFailures, revealAction, runTransfers],
   );
 
   const paste = useCallback(async () => {
@@ -321,14 +390,14 @@ export const useFileOperations = ({
       return;
     }
 
-    const cancelled = await transferItems(sources, path, isCopy);
+    const left = await transferItems(sources, path, isCopy);
 
-    // Items a cancelled move didn't reach stay cut, so pasting again carries on. Something copied or
-    // cut meanwhile is left alone.
+    // A cut is used up by pasting it. Only a move that failed to start or was stopped halfway keeps
+    // the rest cut, so pasting again carries on. Something copied or cut meanwhile is left alone.
     if (clipboard.mode === CLIPBOARD_MODE.CUT)
       setClipboard((current) => {
         if (current !== clipboard) return current;
-        return cancelled ? { ...clipboard, paths: cancelled.remaining } : null;
+        return left ? { ...clipboard, paths: left.remaining } : null;
       });
     setSelectedIDs([]);
     refreshDir();
@@ -469,8 +538,14 @@ export const useFileOperations = ({
   // (the change may be in another folder, which the directory watcher picks up on its own).
   const undo = useCallback(async () => {
     try {
-      const entry = await undoHistory();
-      if (entry) notify(t.directory.undone(entry.label), TOAST_TYPE.SUCCESS);
+      const result = await undoHistory();
+      if (result.status === HISTORY_STATUS.EMPTY)
+        notify(t.directory.nothingToUndo, TOAST_TYPE.INFO);
+      if (result.status !== HISTORY_STATUS.DONE) return;
+      const { label, notRestored } = result;
+      notify(t.directory.undone(label), TOAST_TYPE.SUCCESS);
+      if (notRestored.length)
+        notify(t.errors.notRestored(entryLabel(notRestored)), TOAST_TYPE.ERROR);
     } catch (err) {
       notify(t.errors.undo(String(err)), TOAST_TYPE.ERROR);
     }
@@ -480,8 +555,11 @@ export const useFileOperations = ({
 
   const redo = useCallback(async () => {
     try {
-      const entry = await redoHistory();
-      if (entry) notify(t.directory.redone(entry.label), TOAST_TYPE.SUCCESS);
+      const result = await redoHistory();
+      if (result.status === HISTORY_STATUS.EMPTY)
+        notify(t.directory.nothingToRedo, TOAST_TYPE.INFO);
+      if (result.status !== HISTORY_STATUS.DONE) return;
+      notify(t.directory.redone(result.label), TOAST_TYPE.SUCCESS);
     } catch (err) {
       notify(t.errors.redo(String(err)), TOAST_TYPE.ERROR);
     }

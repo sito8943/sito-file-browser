@@ -5,7 +5,7 @@
 //! machine-oriented: named `--flags` in, a JSON envelope out, deterministic exit codes.
 //!
 //!   { "ok": true,  "data": <result> }   → exit 0
-//!   { "ok": false, "error": "<msg>" }   → exit 1
+//!   { "ok": false, "error": "<msg>" }   → exit 1, plus "code" for the errors in ERROR_CODES
 //!
 //! An agent discovers the full surface without docs via `sfb api-resources`, `sfb explain`, or
 //! `sfb schema`. The execution table and its resource-operation map are declarative; every legacy
@@ -17,7 +17,8 @@ use std::process::exit;
 
 use serde_json::{json, Value};
 
-use sito_file_browser_lib::filesystem::transfers::CancelFlag;
+use sito_file_browser_lib::filesystem::conflict::{ConflictPolicy, OnConflict, NAME_TAKEN};
+use sito_file_browser_lib::filesystem::transfers::{CancelFlag, TransferOutcome};
 use sito_file_browser_lib::filesystem::{actions, archive, fs, sftp, smb, tags};
 use sito_file_browser_lib::functions::sidebar;
 
@@ -80,6 +81,8 @@ const fn flag(name: &'static str, description: &'static str) -> ArgSpec {
         description,
     }
 }
+
+const ON_CONFLICT_HELP: &str = "What to do if the name is taken: keep-both (default), replace (the existing item goes to the Trash) or fail.";
 
 const COMMANDS: &[Command] = &[
     // -- Read -------------------------------------------------------------------------------
@@ -162,18 +165,9 @@ const COMMANDS: &[Command] = &[
         args: &[
             val("source", true, "File or directory to copy."),
             val("dest-dir", true, "Directory to copy it into."),
+            val("on-conflict", false, ON_CONFLICT_HELP),
         ],
-        run: |a| {
-            let mut noop = |_p, _t| {};
-            let never = CancelFlag::default();
-            let dest = fs::copy_entry_core(
-                a.require("source")?,
-                a.require("dest-dir")?,
-                &mut noop,
-                &never,
-            )?;
-            Ok(json!({ "dest": dest }))
-        },
+        run: |a| run_transfer(a, fs::copy_entry_core),
     },
     Command {
         name: "compress",
@@ -253,18 +247,9 @@ const COMMANDS: &[Command] = &[
         args: &[
             val("source", true, "File or directory to move."),
             val("dest-dir", true, "Directory to move it into."),
+            val("on-conflict", false, ON_CONFLICT_HELP),
         ],
-        run: |a| {
-            let mut noop = |_p, _t| {};
-            let never = CancelFlag::default();
-            let dest = fs::move_entry_core(
-                a.require("source")?,
-                a.require("dest-dir")?,
-                &mut noop,
-                &never,
-            )?;
-            Ok(json!({ "dest": dest }))
-        },
+        run: |a| run_transfer(a, fs::move_entry_core),
     },
     Command {
         name: "rename",
@@ -1473,6 +1458,42 @@ fn home() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .map_err(|e| e.to_string())
 }
+type TransferCore = fn(
+    &str,
+    &str,
+    &ConflictPolicy<'_>,
+    &mut dyn FnMut(u64, u64),
+    &CancelFlag,
+) -> Result<TransferOutcome, String>;
+
+fn parse_on_conflict(value: Option<&str>) -> Result<OnConflict, String> {
+    match value {
+        None | Some("keep-both") => Ok(OnConflict::KeepBoth),
+        Some("replace") => Ok(OnConflict::Replace),
+        Some("fail") => Ok(OnConflict::Fail),
+        Some(other) => Err(format!(
+            "--on-conflict: '{other}' is not keep-both, replace or fail"
+        )),
+    }
+}
+
+fn run_transfer(a: &Parsed, transfer: TransferCore) -> Result<Value, String> {
+    let on_conflict = parse_on_conflict(a.opt("on-conflict"))?;
+    let trash = |path: &Path| fs::trash_item(&app_config_dir()?, path);
+    let outcome = transfer(
+        a.require("source")?,
+        a.require("dest-dir")?,
+        &ConflictPolicy::new(on_conflict, &trash),
+        &mut |_, _| {},
+        &CancelFlag::default(),
+    )?;
+    let mut result = json!({ "dest": outcome.dest });
+    if let Some(path) = outcome.replaced_in_trash {
+        result["replacedInTrash"] = json!(path);
+    }
+    Ok(result)
+}
+
 fn app_config_dir() -> Result<PathBuf, String> {
     Ok(home()?
         .join("Library/Application Support")
@@ -1629,8 +1650,29 @@ fn emit_ok(data: Value) -> ! {
     exit(0);
 }
 fn emit_err(msg: String) -> ! {
-    println!("{}", json!({ "ok": false, "error": msg }));
+    println!("{}", error_envelope(&msg));
     exit(1);
+}
+
+// Markers the cores return for errors that callers handle by themselves, with a readable text. The
+// marker goes in "code", so a script does not depend on the text.
+const ERROR_CODES: &[(&str, &str)] = &[
+    (fs::COPY_INTO_SELF, "a folder can't be placed inside itself"),
+    (
+        NAME_TAKEN,
+        "an item with that name already exists in the destination",
+    ),
+    (
+        fs::ACCESS_DENIED,
+        "permission denied (on macOS, the terminal may need Full Disk Access)",
+    ),
+];
+
+fn error_envelope(msg: &str) -> Value {
+    match ERROR_CODES.iter().find(|(code, _)| *code == msg) {
+        Some((code, text)) => json!({ "ok": false, "error": text, "code": code }),
+        None => json!({ "ok": false, "error": msg }),
+    }
 }
 
 fn arg_aliases(command: &str, canonical: &str) -> Vec<&'static str> {
@@ -1847,7 +1889,8 @@ fn schema() -> Result<Value, String> {
     Ok(json!({
         "apiVersion": "sfb/v1alpha1",
         "tool": "sfb",
-        "envelope": { "ok": "bool", "data": "present when ok", "error": "present when !ok" },
+        "envelope": { "ok": "bool", "data": "present when ok", "error": "present when !ok, for people", "code": "present when !ok and the error has a fixed code" },
+        "errorCodes": ERROR_CODES.iter().map(|(code, _)| *code).collect::<Vec<_>>(),
         "resources": resource_values(),
         "commands": commands?,
     }))
@@ -2034,6 +2077,26 @@ mod tests {
                 .expect("rewritten arguments should parse");
         assert_eq!(parsed.require("path"), Ok("/tmp"));
         assert_eq!(parsed.require("query"), Ok("invoice"));
+    }
+
+    #[test]
+    fn known_errors_are_readable_and_keep_their_code() {
+        let envelope = error_envelope("COPY_INTO_SELF");
+        assert_eq!(envelope["code"], "COPY_INTO_SELF");
+        assert_eq!(envelope["error"], "a folder can't be placed inside itself");
+        assert_eq!(error_envelope("ACCESS_DENIED")["code"], "ACCESS_DENIED");
+
+        let other = error_envelope("no such file");
+        assert_eq!(other, json!({ "ok": false, "error": "no such file" }));
+    }
+
+    #[test]
+    fn on_conflict_takes_only_its_three_values() {
+        assert_eq!(parse_on_conflict(None), Ok(OnConflict::KeepBoth));
+        assert_eq!(parse_on_conflict(Some("replace")), Ok(OnConflict::Replace));
+        assert_eq!(parse_on_conflict(Some("fail")), Ok(OnConflict::Fail));
+        assert!(parse_on_conflict(Some("overwrite")).is_err());
+        assert_eq!(error_envelope(NAME_TAKEN)["code"], "NAME_TAKEN");
     }
 
     #[test]

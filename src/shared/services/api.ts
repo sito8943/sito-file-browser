@@ -515,42 +515,77 @@ export const writeTextFile = async (
 // Byte progress streamed from a copy/move while it runs.
 export type CopyProgress = { processed: number; total: number };
 
+// What a finished copy/move resolves to. `dest` differs from destDir/basename when a name collision
+// triggered a rename (e.g. "file (1).txt"). `outsideLinks` counts the copied links whose target was
+// not copied with them (only for transfers with a server). `replacedInTrash` is where the replaced
+// item is in the Trash, or null when nothing was replaced or the platform doesn't tell. `leftover` is
+// what remains on a server of a replaced item that couldn't be deleted completely.
+export type TransferOutcome = {
+  dest: string;
+  outsideLinks: number;
+  replacedInTrash: string | null;
+  leftover: string | null;
+};
+
+// What a copy/move does when the name is taken. The replaced item goes to the Trash, except on
+// a server, where it is deleted for good.
+export type OnConflict = "keepBoth" | "replace" | "fail";
+
+// A name already taken in the destination. `canReplace` is false when replacing would lose the source.
+// `permanent` is true on a server, where the replaced item can't be recovered.
+export type NameConflict = {
+  source: DirEntry;
+  existing: DirEntry;
+  canReplace: boolean;
+  permanent: boolean;
+};
+
+// The names that a copy/move of `sources` into `destDir` would find taken, to ask before starting.
+export const findNameConflicts = async (
+  sources: string[],
+  destDir: string,
+): Promise<NameConflict[]> =>
+  (await invoke("find_name_conflicts", { sources, destDir })) as NameConflict[];
+
 // Filesystem operations. These throw on error (the Rust command returns a Result) so callers can surface it.
 // copy/move stream byte progress over an IPC Channel; pass `onProgress` to observe it.
-// copy/move resolve to the final destination path, which differs from destDir/basename when a
-// name collision triggered a rename (e.g. "file (1).txt"). `transferId` makes a local one cancellable.
+// `transferId` makes it cancellable.
 export const copyEntry = async (
   source: string,
   destDir: string,
   onProgress?: (progress: CopyProgress) => void,
   transferId?: string,
-): Promise<string> => {
+  onConflict?: OnConflict,
+): Promise<TransferOutcome> => {
   const channel = new Channel<CopyProgress>();
   if (onProgress) channel.onmessage = onProgress;
   return (await invoke("copy_entry", {
     source,
     destDir,
     transferId,
+    onConflict,
     onProgress: channel,
-  })) as string;
+  })) as TransferOutcome;
 };
 export const moveEntry = async (
   source: string,
   destDir: string,
   onProgress?: (progress: CopyProgress) => void,
   transferId?: string,
-): Promise<string> => {
+  onConflict?: OnConflict,
+): Promise<TransferOutcome> => {
   const channel = new Channel<CopyProgress>();
   if (onProgress) channel.onmessage = onProgress;
   return (await invoke("move_entry", {
     source,
     destDir,
     transferId,
+    onConflict,
     onProgress: channel,
-  })) as string;
+  })) as TransferOutcome;
 };
 
-// Stop a running local copy or move, by the `transferId` it was started with. That call then rejects
+// Stop a running copy or move, by the `transferId` it was started with. That call then rejects
 // with TRANSFER_CANCELLED_ERROR, or resolves when it was already finishing.
 export const cancelTransfer = async (id: string): Promise<void> =>
   await invoke("cancel_transfer", { id });
@@ -623,8 +658,10 @@ export const copyImage = async (
   path: string,
   rotation?: number,
 ): Promise<void> => await invoke("copy_image", { path, rotation });
-export const deleteEntry = async (path: string): Promise<void> =>
-  await invoke("delete_entry", { path });
+// Move an entry to the Trash (permanent on a server). Resolves to its real path in the Trash, which has
+// another name when that one was taken, or null when it isn't known.
+export const deleteEntry = async (path: string): Promise<string | null> =>
+  (await invoke("delete_entry", { path })) as string | null;
 // Restore a trashed item to its recorded original location. Resolves to the restored path, or
 // null when we have no record of where it came from (caller should then ask the user).
 export const restoreTrashed = async (path: string): Promise<string | null> =>
