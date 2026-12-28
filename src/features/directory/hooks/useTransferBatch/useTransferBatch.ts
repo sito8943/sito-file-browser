@@ -16,6 +16,7 @@ import type {
   CancellableBatch,
   TransferBatchResult,
   TransferCancel,
+  TransferItem,
   UseTransferBatchArgs,
 } from "./types";
 import { isTransferCancelled } from "./utils";
@@ -30,7 +31,7 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
 
   const runTransfers = useCallback(
     async (
-      sources: string[],
+      items: TransferItem[],
       destDir: string,
       isCopy: boolean,
     ): Promise<TransferBatchResult> => {
@@ -43,20 +44,21 @@ export const useTransferBatch = ({ fs, setProgress }: UseTransferBatchArgs) => {
 
       setBatch({ id, cancelling: false });
       try {
-        for (const [index, source] of sources.entries()) {
+        for (const [index, item] of items.entries()) {
           if (cancelledIds.current.has(id)) {
             cancelled = true;
             break;
           }
           // "Copying 3 of 10…" for the item in flight, with its byte progress streamed from Rust.
-          const label = progressLabel(operation, index, sources.length);
+          const label = progressLabel(operation, index, items.length);
+          const { source, onConflict } = item;
           const onProgress = (p: { processed: number; total: number }) =>
             setProgress({ label, done: p.processed, total: p.total });
           setProgress({ label, done: 0, total: 0 });
           try {
             const outcome = isCopy
-              ? await fs.copy(source, destDir, onProgress, id)
-              : await fs.move(source, destDir, onProgress, id);
+              ? await fs.copy(source, destDir, onProgress, id, onConflict)
+              : await fs.move(source, destDir, onProgress, id, onConflict);
             transfers.push({ from: source, to: outcome.dest });
             outsideLinks += outcome.outsideLinks;
           } catch (err) {

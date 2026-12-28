@@ -14,10 +14,15 @@ import { basename, dirname } from "@/shared/utils";
 import { TRASH_DIR_NAME, SFTP_SCHEME } from "@/shared/constants";
 import { t } from "@/lang";
 import { USAGE_EVENT, useUsage } from "@/shared/usage";
-import { CLIPBOARD_MODE } from "@/features/directory/constants";
+import {
+  CLIPBOARD_MODE,
+  NAME_CHECK_INDICATOR_DELAY_MS,
+} from "@/features/directory/constants";
 
+import { CONFLICT_CHOICE } from "../../components/ConflictDialog";
+import { useConflicts } from "../../providers/ConflictProvider";
 import { useHistory } from "../useHistory";
-import { useTransferBatch } from "../useTransferBatch";
+import { useTransferBatch, type TransferItem } from "../useTransferBatch";
 import {
   BATCH_OPERATION,
   toFailure,
@@ -53,6 +58,7 @@ export const useFileOperations = ({
   const { track } = useUsage();
   const { confirm } = useConfirm();
   const { pickFolder } = useFolderPicker();
+  const { resolveConflicts } = useConflicts();
   const [clipboard, setClipboard] = useState<Clipboard>(null);
   const {
     record,
@@ -266,12 +272,62 @@ export const useFileOperations = ({
     [fs, refreshDir, setSelectedIDs, revealAction, pickFolder, reportFailures],
   );
 
+  // Look for names already taken in `destDir` and ask about them. Resolves to the items to transfer
+  // (the skipped ones left out), or null when the user cancelled or the check failed.
+  const planTransfer = useCallback(
+    async (
+      sources: string[],
+      destDir: string,
+    ): Promise<TransferItem[] | null> => {
+      let indicated = false;
+      const indicator = setTimeout(() => {
+        indicated = true;
+        setProgress({ label: t.directory.checkingNames, done: 0, total: 0 });
+      }, NAME_CHECK_INDICATOR_DELAY_MS);
+      let conflicts;
+      try {
+        conflicts = await fs.findNameConflicts(sources, destDir);
+      } catch (err) {
+        notify(t.errors.checkNames(String(err)), TOAST_TYPE.ERROR);
+        return null;
+      } finally {
+        clearTimeout(indicator);
+        // Only its own message: another batch may be running.
+        if (indicated) setProgress(null);
+      }
+
+      const choices = await resolveConflicts(conflicts);
+      if (!choices) return null;
+      const bySource = new Map(
+        conflicts.map(({ source }, index) => [source.path, choices[index]]),
+      );
+      return sources.flatMap((source) => {
+        const choice = bySource.get(source) ?? CONFLICT_CHOICE.KEEP_BOTH;
+        return choice === CONFLICT_CHOICE.SKIP
+          ? []
+          : [{ source, onConflict: choice }];
+      });
+    },
+    [fs, resolveConflicts],
+  );
+
   // Copy or move items into `destDir`, then report it: toast, failures and one undo entry for what
-  // was really transferred. Resolves to the items left when the user cancelled, otherwise null.
+  // was really transferred. Resolves to the items left when the user cancelled or skipped some,
+  // otherwise null.
   const transferItems = useCallback(
     async (sources: string[], destDir: string, isCopy: boolean) => {
+      const items = await planTransfer(sources, destDir);
+      if (!items) return { remaining: sources };
+      const planned = new Set(items.map((item) => item.source));
+      const skipped = sources.filter((source) => !planned.has(source));
+      const leftOut = skipped.length ? { remaining: skipped } : null;
+      if (!items.length) {
+        notify(t.directory.skipped(skipped.length), TOAST_TYPE.INFO);
+        return leftOut;
+      }
+
       const { transfers, outsideLinks, failures, cancelled } =
-        await runTransfers(sources, destDir, isCopy);
+        await runTransfers(items, destDir, isCopy);
       const done = transfers.map((transfer) => transfer.from);
       const label = entryLabel(done);
 
@@ -293,23 +349,27 @@ export const useFileOperations = ({
         const message = isCopy
           ? t.directory.copyCancelled
           : t.directory.moveCancelled;
-        notify(message(done.length, sources.length), TOAST_TYPE.INFO);
+        notify(message(done.length, items.length), TOAST_TYPE.INFO);
         return { remaining: sources.filter((path) => !done.includes(path)) };
       }
       if (!failures.length) {
         // The toast jumps to the destination folder and selects what landed there.
         notify(
-          isCopy ? t.directory.pasted(label) : t.directory.moved(label),
+          (isCopy ? t.directory.pasted : t.directory.moved)(
+            label,
+            skipped.length,
+          ),
           TOAST_TYPE.SUCCESS,
           revealAction(
             destDir,
             transfers.map((transfer) => transfer.to),
           ),
         );
-      }
-      return null;
+      } else if (skipped.length)
+        notify(t.directory.skipped(skipped.length), TOAST_TYPE.INFO);
+      return leftOut;
     },
-    [fs, record, reportFailures, revealAction, runTransfers],
+    [fs, planTransfer, record, reportFailures, revealAction, runTransfers],
   );
 
   const paste = useCallback(async () => {
@@ -325,14 +385,14 @@ export const useFileOperations = ({
       return;
     }
 
-    const cancelled = await transferItems(sources, path, isCopy);
+    const left = await transferItems(sources, path, isCopy);
 
-    // Items a cancelled move didn't reach stay cut, so pasting again carries on. Something copied or
+    // Items a move skipped or didn't reach because it was cancelled stay cut, so pasting again carries on. Something copied or
     // cut meanwhile is left alone.
     if (clipboard.mode === CLIPBOARD_MODE.CUT)
       setClipboard((current) => {
         if (current !== clipboard) return current;
-        return cancelled ? { ...clipboard, paths: cancelled.remaining } : null;
+        return left ? { ...clipboard, paths: left.remaining } : null;
       });
     setSelectedIDs([]);
     refreshDir();

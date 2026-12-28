@@ -1,4 +1,5 @@
 import type { FileSystemManager } from "@/shared/managers/FileSystemManager";
+import type { OnConflict } from "@/shared/services/api";
 
 import type { OperationFailure } from "../useBatchFailures";
 import type { OperationProgress, Transfer } from "../useFileOperations/types";
@@ -7,6 +8,9 @@ export type UseTransferBatchArgs = {
   fs: FileSystemManager;
   setProgress: (progress: OperationProgress | null) => void;
 };
+
+// An item to copy or move, and what to do if its name is taken.
+export type TransferItem = { source: string; onConflict: OnConflict };
 
 // The running batch the user can cancel. `cancelling` holds from the click until it stops.
 export type CancellableBatch = { id: string; cancelling: boolean };

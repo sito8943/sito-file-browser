@@ -1,7 +1,7 @@
 # Name Conflict Plan (elegir qué hacer si el nombre ya existe)
 
-Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fase 1 implementada** (`conflict.rs`,
-`trash.rs`), sin probar con la Papelera real; el resto es solo diseño. Los servidores se apoyan en
+Plan creado el 28 de diciembre de 2026 para la 0.29.0. **Fases 1 y 2 implementadas**
+(`conflict.rs`, `trash.rs`, `ConflictDialog`), sin probar en la app; el resto es solo diseño. Los servidores se apoyan en
 `SFTP_SAFE_TRANSFER_PLAN.md`, ya implementado.
 
 ## Objetivo
@@ -82,7 +82,7 @@ había uno con el mismo nombre en la Papelera.
    Con "confirmar al arrastrar" activo, primero esa confirmación y después los conflictos.
 4. Buscar conflictos en un servidor puede tardar: indicador tras 500 ms. Si la búsqueda falla, mostrar el
    error y no copiar.
-5. Replace se colorea como acción destructiva solo en servidores, con el texto "This can't be undone".
+5. (Pasa a la Fase 4) Replace se colorea como acción destructiva solo en servidores, con el texto "This can't be undone".
 6. Foco en Keep both, nombres largos con ajuste de línea, y todos los textos en `lang/en.ts`.
 7. `useUsage`: contar qué opción se elige, sin nombres ni rutas.
 

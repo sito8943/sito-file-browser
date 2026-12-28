@@ -140,6 +140,10 @@ export const USAGE_EVENT = {
     FAILURE_DETAILS: "files.failure_details",
     // The status-bar button that stops a copy or move.
     TRANSFER_CANCEL: "files.transfer_cancel",
+    // The answer when a copied or moved item finds its name taken.
+    CONFLICT_SKIP: "files.conflict_skip",
+    CONFLICT_REPLACE: "files.conflict_replace",
+    CONFLICT_KEEP_BOTH: "files.conflict_keep_both",
   },
   CONNECTIONS: {
     SFTP_CONNECT: "sftp.connect",
