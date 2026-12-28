@@ -820,6 +820,7 @@ pub async fn download(app: &AppHandle, conn: &str, path: &str) -> Result<String,
         total: remote_size,
         report: &noop,
         cancel: &CancelFlag::default(),
+        chunk: CHUNK_LARGE,
     };
     let mut overwrite = tokio::fs::OpenOptions::new();
     overwrite.write(true).create(true).truncate(true);
@@ -1045,6 +1046,24 @@ struct ProgressState<'a> {
     total: u64,
     report: &'a (dyn Fn(u64, u64) + Send + Sync),
     cancel: &'a CancelFlag,
+    // Bytes per read and write (see CHUNK_LARGE).
+    chunk: usize,
+}
+
+// Each piece waits for the server's answer before the next one, so on a distant server the size of
+// the piece decides the speed. The large one is the most OpenSSH takes in one message.
+const CHUNK_LARGE: usize = 255 * 1024;
+// For writing to other servers, which may refuse larger messages. Reading is always safe: a server
+// answers with less when it can't send as much.
+const CHUNK_SMALL: usize = 64 * 1024;
+
+// The piece size for writing to a server. Only OpenSSH and servers that follow it closely answer its
+// disk space request.
+async fn write_chunk(sftp: &SftpSession, dir: &str) -> usize {
+    match sftp.fs_info(dir).await {
+        Ok(Some(_)) => CHUNK_LARGE,
+        _ => CHUNK_SMALL,
+    }
 }
 
 // How soon a cancel is noticed while the network doesn't answer.
@@ -1117,7 +1136,7 @@ where
     W: tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; prog.chunk];
     let mut since_report: u64 = 0;
     loop {
         let n = or_cancelled(prog.cancel, async {
@@ -1570,6 +1589,7 @@ pub async fn transfer(
                 total,
                 report,
                 cancel,
+                chunk: write_chunk(&session.sftp, &path).await,
             };
             let links = Links::new(false);
             let walk = Walk::new(&prog, &links);
@@ -1596,6 +1616,7 @@ pub async fn transfer(
                 total,
                 report,
                 cancel,
+                chunk: CHUNK_LARGE,
             };
             let links = Links::new(false);
             let walk = Walk::new(&prog, &links);
@@ -1641,6 +1662,7 @@ pub async fn transfer(
                 total,
                 report,
                 cancel,
+                chunk: write_chunk(&dst.sftp, &dp).await,
             };
             let links = Links::new(sc == dc);
             let walk = Walk::new(&prog, &links);

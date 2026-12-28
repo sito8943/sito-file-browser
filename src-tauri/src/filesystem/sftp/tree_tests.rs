@@ -89,6 +89,7 @@ fn progress(report: &(dyn Fn(u64, u64) + Send + Sync)) -> ProgressState<'_> {
         total: 0,
         report,
         cancel: Box::leak(Box::default()),
+        chunk: CHUNK_LARGE,
     }
 }
 
@@ -302,6 +303,7 @@ async fn cancelling_halfway_leaves_nothing_and_keeps_the_source() {
             total: size,
             report: &stop,
             cancel: &cancel,
+            chunk: CHUNK_LARGE,
         };
         let links = Links::new(false);
         let walk = Walk::new(&prog, &links);
@@ -331,6 +333,7 @@ async fn a_stalled_network_does_not_block_the_cancel() {
         total: 0,
         report: &silent,
         cancel: &cancel,
+        chunk: CHUNK_LARGE,
     };
     // The other end stays open but never sends anything.
     let (mut reader, _silent_end) = tokio::io::duplex(64);
@@ -364,4 +367,32 @@ async fn a_lost_connection_names_the_leftover() {
     assert!(error.contains("may remain on the server"), "{error}");
     assert!(error.contains(".sfb-partial-"), "{error}");
     assert!(source.exists());
+}
+
+#[tokio::test]
+async fn openssh_takes_large_pieces() {
+    let Some(server) = Server::start().await else {
+        return;
+    };
+    let test = TestDir::new("sftp_chunk");
+    let dir = text(&test.0);
+    assert_eq!(write_chunk(&server.sftp, &dir).await, CHUNK_LARGE);
+
+    // Not a multiple of the piece size, and different everywhere, so a lost or moved piece shows.
+    let content: Vec<u8> = (0..CHUNK_LARGE * 3 + 7)
+        .map(|i| (i ^ (i >> 8) ^ (i >> 16)) as u8)
+        .collect();
+    let source = test.0.join("big");
+    fs::write(&source, &content).unwrap();
+    let prog = progress(&silent);
+    let links = Links::new(false);
+    let walk = Walk::new(&prog, &links);
+    let up = upload_item(&server.sftp, source, &dir, "up", walk)
+        .await
+        .unwrap();
+    let down = download_item(&server.sftp, up.clone(), &dir, "down", walk)
+        .await
+        .unwrap();
+    assert!(fs::read(up).unwrap() == content);
+    assert!(fs::read(down).unwrap() == content);
 }
