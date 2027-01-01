@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import type { DirEntry } from "@/shared/models";
 
@@ -13,7 +13,7 @@ import type { useProperties } from "../../hooks/useProperties";
 export type DirectoryContextValue = ReturnType<typeof useDirectoryEntries> &
   ReturnType<typeof useSelection> & {
     renamingID: string;
-    setRenamingID: (id: string) => void;
+    setRenamingID: Dispatch<SetStateAction<string>>;
     fileOps: ReturnType<typeof useFileOperations>;
     preview: ReturnType<typeof usePreview>;
     properties: ReturnType<typeof useProperties>;

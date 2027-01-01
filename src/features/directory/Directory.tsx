@@ -361,8 +361,10 @@ const Directory = () => {
     [openFile, setPath],
   );
 
+  // Only ends the given entry's rename: a slow one (SFTP) can finish after another has started.
   const handleCancelRename = useCallback(
-    () => setRenamingID(""),
+    (renamed: string) =>
+      setRenamingID((current) => (current === renamed ? "" : current)),
     [setRenamingID],
   );
 

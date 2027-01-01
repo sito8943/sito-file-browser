@@ -61,8 +61,9 @@ export type DirEntryItemProps = {
   onOpenFile: (entry: DirEntry) => void;
 
   renaming: boolean;
-  onRename: (path: string, newName: string) => void;
-  onCancelRename: () => void;
+  // Resolves to false when the rename failed, so the inline field can recover.
+  onRename: (path: string, newName: string) => Promise<boolean>;
+  onCancelRename: (path: string) => void;
 
   setContextMenuVisible: (visible: boolean) => void;
   setContextMenuElementID: (id: string) => void;
