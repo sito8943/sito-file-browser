@@ -1559,6 +1559,30 @@ pub async fn copy_image(path: String, rotation: Option<u16>) -> Result<(), Strin
         .map_err(|e| e.to_string())?
 }
 
+// Whether `new_name` only changes the letter case of `path`, on a disk that ignores case: the new
+// name then looks taken, but by the item itself. Checked against the names in the folder and not
+// with `is_same_item`, which follows links: on a disk that does tell case apart, a link "Foo" to
+// "foo" is another item, and the rename would replace it.
+fn is_own_name_in_other_case(path: &Path, parent: &Path, new_name: &str) -> bool {
+    let same_letters = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().to_lowercase() == new_name.to_lowercase());
+    if !same_letters {
+        return false;
+    }
+    // An unreadable folder counts as taken: never risk replacing another item.
+    let Ok(entries) = fs::read_dir(parent) else {
+        return false;
+    };
+    for entry in entries {
+        match entry {
+            Ok(entry) if entry.file_name() != OsStr::new(new_name) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 // Rename an entry in place within its parent directory.
 pub fn rename_entry_local(path: String, new_name: String) -> Result<(), String> {
     let p = Path::new(&path);
@@ -1567,7 +1591,7 @@ pub fn rename_entry_local(path: String, new_name: String) -> Result<(), String> 
         .ok_or_else(|| "No parent directory".to_string())?;
     let dest = parent.join(&new_name);
 
-    if name_is_taken(&dest) {
+    if name_is_taken(&dest) && !is_own_name_in_other_case(p, parent, &new_name) {
         return Err("An item with that name already exists".to_string());
     }
     fs::rename(p, dest).map_err(|e| e.to_string())
@@ -2086,6 +2110,37 @@ mod tests {
 
         delete_permanently_core(&root.0.join("broken").to_string_lossy()).unwrap();
         assert!(!name_is_taken(&root.0.join("broken")));
+    }
+
+    #[test]
+    fn rename_can_change_only_the_letter_case() {
+        let root = TestDir::new("rename_case");
+        let photo = root.file("photo").to_string_lossy().into_owned();
+        root.file("other");
+
+        assert!(rename_entry_local(photo.clone(), "other".to_string()).is_err());
+        // The same name is not a change of case.
+        assert!(rename_entry_local(photo.clone(), "photo".to_string()).is_err());
+
+        rename_entry_local(photo, "Photo".to_string()).unwrap();
+        let mut names: Vec<_> = fs::read_dir(&root.0)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Photo", "other"]);
+    }
+
+    // Only a disk that tells letter case apart can hold both names.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rename_does_not_replace_a_name_in_other_case() {
+        let root = TestDir::new("rename_case_taken");
+        let photo = root.file("photo").to_string_lossy().into_owned();
+        std::os::unix::fs::symlink("photo", root.0.join("Photo")).unwrap();
+
+        assert!(rename_entry_local(photo, "Photo".to_string()).is_err());
+        assert_eq!(child_count(&root.0), 2);
     }
 
     #[test]
