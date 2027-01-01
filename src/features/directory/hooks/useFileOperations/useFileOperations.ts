@@ -507,10 +507,13 @@ export const useFileOperations = ({
     [refreshDir, revealAction],
   );
 
+  // Resolves to whether the rename worked: on failure the inline field must stay usable.
   const rename = useCallback(
     async (targetPath: string, newName: string) => {
+      let renamed = false;
       try {
         await fs.rename(targetPath, newName);
+        renamed = true;
         track(USAGE_EVENT.FILES.RENAME);
         notify(t.directory.renamed(newName), TOAST_TYPE.SUCCESS);
         record(
@@ -529,6 +532,7 @@ export const useFileOperations = ({
         notify(t.errors.rename(String(err)), TOAST_TYPE.ERROR);
       }
       refreshDir();
+      return renamed;
     },
     [fs, refreshDir, setSelectedIDs, record, track],
   );

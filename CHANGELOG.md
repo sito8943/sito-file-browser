@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.29.1]
+
+### Fixed
+
+- A rename that fails, for example because the name is taken, no longer leaves the field stuck. After Enter you can correct the name or press Escape, and clicking elsewhere closes it (`3eb0234`)
+- An item that gets back its old name after a rename, by undoing or pasting, no longer opens with the rename field active (`3eb0234`)
+- Renaming can change only the letter case, such as "photo" to "Photo", on disks that ignore case. This doesn't cover SSH servers that ignore case (`928360a`)
+
 ## [0.29.0]
 
 ### Added

@@ -20,8 +20,9 @@ export type EntriesViewProps = {
   onSelect: (path: string, e: MouseEvent) => void;
   // Open a file (double-click); routes images to the built-in preview per the setting.
   onOpenFile: (entry: DirEntry) => void;
-  onRename: (path: string, newName: string) => void;
-  onCancelRename: () => void;
+  // Resolves to false when the rename failed, so the inline field can recover.
+  onRename: (path: string, newName: string) => Promise<boolean>;
+  onCancelRename: (path: string) => void;
   menu: {
     setVisible: (visible: boolean) => void;
     setId: (id: string) => void;
